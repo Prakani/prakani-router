@@ -1,0 +1,46 @@
+{
+  "name": "Prakani Router 1.0",
+  "arms": [
+    "deepseek/deepseek-v4-flash",
+    "google/gemma-4-31b-it",
+    "deepseek/deepseek-v4.1-flash",
+    "google/gemini-3.8-flash"
+  ],
+  "base_model": "vllm-sr/d3-mini",
+  "embedder": "google/embeddinggemma-2",
+  "embedder_prompt_name": "Classification",
+  "embedder_max_seq_length": 1024,
+  "embeddings_normalized": true,
+  "adapter": "adapter.safetensors",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "in_proj_qkv",
+    "in_proj_z",
+    "out_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "d3_max_tokens": 1536,
+  "d3_question": "Will the language model {arm_short} answer this query correctly?",
+  "d3_criteria": {
+    "true": "It answers correctly",
+    "false": "It answers incorrectly"
+  },
+  "ridges": "ridges.safetensors",
+  "ridge_score": "clip(X @ score_coef_k + score_icpt_k, 0, 1)",
+  "ridge_cost": "exp(X @ cost_coef_k + cost_icpt_k), USD per query",
+  "p_correct": "mean of the d3 adapter and the score ridge",
+  "lam": 45.0,
+  "pick": "argmax over arms of p_correct - lam * predicted cost",
+  "jev_first": {
+    "model": "typesafe/jev-1.14",
+    "threshold": 0.85,
+    "applies_to": "queries with lettered options"
+  }
+}

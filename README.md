@@ -1,0 +1,114 @@
+# Prakani Router
+
+**Prakani Router 1.0** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
+picks which model of a fixed pool answers, trading accuracy against cost.
+
+Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0).
+Leaderboard: [RouterArena](https://github.com/RouteWorks/RouterArena).
+
+## Result
+
+RouterArena `full` (8,400 queries), RouterArena's own evaluator, every routing call counted in `router_usage`:
+
+| accuracy | cost per 1K queries | RouterArena score | robustness |
+|---|---|---|---|
+| 81.28% | $0.737 (answers $0.631, router calls $0.106) | **77.37** | 76.19 |
+
+## How it routes
+
+1. **Multiple choice first.** If the query lists lettered options, typesafe/jev-1.14 is asked through OpenRouter's
+   Decisions API which option is right (the query is the state, the options the criteria). If its top probability
+   is at least 0.85, jev's choice is the answer. Otherwise the call is recorded in `router_usage` and step 2 picks
+   the model. jev answers 47% of the queries.
+2. **Learned router.** For each model of the pool it predicts the probability that the model answers the query
+   correctly, as the mean of two predictors:
+   - a LoRA fine-tune of [vllm-sr/d3-mini](https://huggingface.co/vllm-sr/d3-mini) (4.5B), one question per model
+     ("Will the language model X answer this query correctly?"), trained with soft targets (the graded score);
+   - ridge regressions on [embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2) query embeddings.
+
+   A second set of ridges predicts each model's cost. The router picks the model with the highest
+   P(correct) − 45 × predicted cost.
+
+Pool: deepseek/deepseek-v4-flash, google/gemma-4-31b-it, deepseek/deepseek-v4.1-flash, google/gemini-3.8-flash (and
+jev-1.14 for confident multiple choice). Answering settings: reasoning off for the DeepSeek and Gemma models;
+gemini-3.8-flash does not allow reasoning off, so it runs with reasoning effort "minimal", and its reasoning tokens
+are counted in its output tokens (and cost). The router's own models run locally and are priced by RouterArena's
+local-model rule (`model_cost/local_pricing.yaml`).
+
+## Data integrity
+
+RouterArena is an evaluation-only dataset, and this router is built without it:
+
+- **Training and calibration data come only from external public datasets**, in prompt formats of our own. No
+  RouterArena query, label, prompt template or config (`config/eval_config/`) is used, including the public
+  `sub_10` split. Other submissions' predictions and results were not used to train, tune or choose the pool.
+- **Every training item is checked against RouterArena's prompts** (exact and near-duplicate overlap); overlapping
+  items are dropped (`build/overlap.py`).
+- **Every choice of pool, threshold, cost weight, checkpoint and router mix is made on a validation split of our own
+  data** and confirmed on a held-out split. RouterArena is only scored; every scoring run is declared beforehand and
+  logged, with negative results, in [docs/experiments.md](docs/experiments.md).
+- **Routing depends on the query's content only**, never on which dataset it came from.
+- **Self-audit** (`eval/arena_audit.py`): on the public `sub_10` queries accuracy is 84.35% vs 80.95% on the rest
+  (+3.4 points; +2.8 within the same source datasets). The router's model shares are nearly the same on both sides
+  (jev 48.8% vs 47.3%, gemini 44.0% vs 46.0%), and jev and gemini are each more accurate on `sub_10`: `sub_10` is
+  easier for the same models (as RouterArena notes), not routed differently.
+
+Training data: 5,587 items (4,296 train, 559 val, 732 held-out) from public benchmarks (multiple choice, math,
+reading, short answer, translation, and a hard set: Omni-MATH, MathArena, TheoremQA, SuperGPQA, BBEH, Lichess
+puzzles), each answered by every pool model and graded by us. On our held-out items the full router scores 80.0
+(RouterArena's formula, router cost included), against 77.4 for our earlier rule-based router.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `build/` | External item sets, overlap check against RouterArena prompts, train / val / held-out splits |
+| `callers/` | Pool runner (OpenRouter), graders, sandboxed code runner |
+| `train/` | d3 LoRA fine-tune for per-model correctness |
+| `router/` | `predict.py`: per-model P(correct) from a trained adapter, through d3's own inference |
+| `eval/` | Held-out evaluation of the whole router, router choice with router cost counted, self-audit |
+| `submit/` | RouterArena: routing decisions, router token counts, answers, `router_usage` |
+| `lib/` | `resume.py`: crash-safe, resumable jsonl output used by every long job |
+| `docs/` | `PLAN.md` (decisions and rules), `experiments.md` (log of every run and decision) |
+
+`data/` (API caches, pool answers, built datasets) and `runs/` (checkpoints, outputs) are not in git.
+
+## Reproduce the RouterArena run
+
+Everything runs in Docker on the base image `ml-base:unsloth-trl0.22-transformers-main`, with this directory mounted
+at `/workspace` and the RouterArena checkout at `/routerarena` (`docker-compose.yml`). These commands rebuild the run
+from our local training data and checkpoints (`data/`, `runs/`, not in git) and the base models under `/models`.
+
+```bash
+cp .env.example .env   # OPENROUTER_API_KEY, GPU UUID
+# routing decisions for every query (GPU), and the token count of every router call
+docker compose run --rm gpu submit/route_arena.py --split full --out data/arena/decisions_full.jsonl
+docker compose run --rm gpu submit/route_arena.py --split robustness --out data/arena/decisions_rob.jsonl
+docker compose run --rm gpu submit/router_tokens.py --out data/arena/router_tokens.jsonl
+cat data/arena/decisions_full.jsonl data/arena/decisions_rob.jsonl \
+    > <RouterArena>/router_inference/cache/prakani_router_decisions.jsonl
+# in RouterArena:
+#   uv run python router_inference/generate_prediction_file.py prakani-router full
+#   uv run python router_inference/generate_prediction_file.py prakani-router robustness
+# answers (our caller, same settings as our labels), jev answers, and every router call in router_usage
+python submit/jev_rows.py answers --predictions <pred> --decisions <jev cache>
+docker compose run --rm cpu submit/fill_answers.py --predictions /routerarena/<pred> --max-usd 10
+python submit/jev_rows.py usage --predictions <pred> --decisions <jev cache>
+python submit/router_usage.py --predictions <pred>
+```
+
+## Citation
+
+```bibtex
+@misc{mariapan2026prakanirouter,
+  title        = {Prakani Router 1.0},
+  author       = {Mariapan, Vijay},
+  organization = {artelligence.ai},
+  year         = {2026},
+  howpublished = {\url{https://github.com/Prakani/prakani-router}}
+}
+```
+
+## License
+
+Apache-2.0. Base models: vllm-sr/d3-mini (Apache-2.0), embeddinggemma-2 (Apache-2.0).

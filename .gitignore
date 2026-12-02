@@ -1,0 +1,13 @@
+.env
+runs/
+# API caches, pool answers and built datasets stay local (licences differ; build scripts are published instead)
+data/*
+!data/.gitkeep
+# release folders: weights go to Hugging Face; git keeps the card and small files
+hf/*/*.safetensors
+__pycache__/
+*.pyc
+.cache/
+# confidential material: never pushed, the repo is public
+docs/*_private.md
+*_private.*

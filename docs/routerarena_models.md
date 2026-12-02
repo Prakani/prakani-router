@@ -1,0 +1,115 @@
+# RouterArena models and prices
+
+From RouterArena `model_cost/model_profiles.yaml` (checkout of 2026-11-16), sorted by output price. USD per million tokens. Reasoning variants are aliases at the same price.
+
+| # | Model | Input | Output | Reasoning variants |
+|---|---|---|---|---|
+| 1 | typesafe/jev-1.13 | 0.042 | 0 |  |
+| 2 | typesafe/jev-1.14 | 0.042 | 0 |  |
+| 3 | google/gemma-3n-e4b-it | 0.02 | 0.04 |  |
+| 4 | inclusionai/ling-3.0-flash | 0.021 | 0.063 |  |
+| 5 | glm-4-air | 0.07 | 0.07 |  |
+| 6 | mistralai/ministral-3-3b-2512 | 0.1 | 0.1 |  |
+| 7 | mistralai/ministral-3b-2512 | 0.1 | 0.1 |  |
+| 8 | agnes-2.0-flash | 0.03 | 0.15 |  |
+| 9 | openai/gpt-oss-20b | 0.04 | 0.15 |  |
+| 10 | qwen/qwen3.5-9b | 0.1 | 0.15 |  |
+| 11 | mistralai/ministral-3-8b-2512 | 0.15 | 0.15 |  |
+| 12 | mistralai/ministral-8b-2512 | 0.15 | 0.15 |  |
+| 13 | upstage/solar-mini | 0.15 | 0.15 |  |
+| 14 | deepseek/deepseek-v4-flash | 0.0966 | 0.1925 |  |
+| 15 | mistralai/ministral-3-14b-2512 | 0.2 | 0.2 |  |
+| 16 | mistralai_devstral-2512:free | 0.05 | 0.22 |  |
+| 17 | nvidia/nemotron-3-nano-30b-a3b | 0.06 | 0.24 |  |
+| 18 | qwen/qwen3.5-flash-02-23 | 0.065 | 0.26 |  |
+| 19 | qwen/qwen3-4b-instruct-2507 (local) | 0.084 | 0.267 |  |
+| 20 | qwen/qwen3-30b-a3b-instruct-2507 | 0.09 | 0.3 |  |
+| 21 | xiaomi_mimo-v2-flash:free | 0.1 | 0.3 |  |
+| 22 | openai/gpt-5-nano | 0.05 | 0.4 |  |
+| 23 | gemini-2.0-flash-001 | 0.1 | 0.4 |  |
+| 24 | google/gemini-2.5-flash-lite | 0.1 | 0.4 |  |
+| 25 | google/gemma-4-31b-it | 0.145 | 0.4 |  |
+| 26 | deepseek/deepseek-v3.2 | 0.2595 | 0.4 |  |
+| 27 | openai/gpt-4.1-nano | 0.105 | 0.42 |  |
+| 28 | deepseek/deepseek-v4-flash-0731 | 0.14 | 0.42 |  |
+| 29 | deepseek/deepseek-reasoner | 0.28 | 0.42 |  |
+| 30 | anthropic/claude-haiku-5.5 | 0.1 | 0.5 |  |
+| 31 | openai/gpt-6-luna | 0.1 | 0.5 |  |
+| 32 | z-ai/glm-5.3-flash | 0.15 | 0.5 | default |
+| 33 | x-ai/grok-4.1-fast | 0.2 | 0.5 |  |
+| 34 | openai/gpt-oss-120b | 0.115 | 0.51 |  |
+| 35 | openai/gpt-4o-mini | 0.15 | 0.6 |  |
+| 36 | qwen/qwen3-coder-30b-a3b-instruct | 0.15 | 0.6 |  |
+| 37 | upstage/solar-pro-2 | 0.15 | 0.6 |  |
+| 38 | upstage/solar-pro3 | 0.15 | 0.6 |  |
+| 39 | upstage/solar-pro4 | 0.15 | 0.6 |  |
+| 40 | THUDM/GLM-4-9B-0414 | 0.05 | 0.61 |  |
+| 41 | meta-llama/llama-3.3-70b-instruct | 0.59 | 0.72 |  |
+| 42 | qwen/qwen3-235b-a22b-2507 | 0.15 | 0.75 |  |
+| 43 | qwen/qwen3-coder-next | 0.12 | 0.8 |  |
+| 44 | deepseek/deepseek-v4.1-flash | 0.21 | 0.84 | high, low |
+| 45 | deepseek-ai/DeepSeek-R1-0528-Qwen3-8B | 0.18 | 0.85 |  |
+| 46 | z-ai/glm-4.5-air | 0.135 | 0.855 |  |
+| 47 | llama-4-maverick-17b-128e-instruct-fp8 | 0.25 | 1 |  |
+| 48 | qwen/qwen3-coder | 0.3 | 1 |  |
+| 49 | deepseek/deepseek-chat | 0.2574 | 1.0287 |  |
+| 50 | qwen/qwen3-next-80b-a3b-instruct | 0.095 | 1.1 |  |
+| 51 | openai/gpt-5.6-luna | 0.2 | 1.2 |  |
+| 52 | minimax/minimax-m3 | 0.3 | 1.2 |  |
+| 53 | qwen_qwen3-vl-235b-a22b-thinking | 0.3 | 1.2 |  |
+| 54 | openai/gpt-5.4-nano | 0.2 | 1.25 |  |
+| 55 | anthropic/claude-3-haiku | 0.25 | 1.25 |  |
+| 56 | x-ai_grok-code-fast-1 | 0.2 | 1.5 |  |
+| 57 | google/gemini-3.1-flash-lite | 0.25 | 1.5 |  |
+| 58 | google/gemini-3.1-flash-lite-preview | 0.25 | 1.5 |  |
+| 59 | qwen_qwen3-vl-32b-instruct | 0.5 | 1.5 |  |
+| 60 | openai/gpt-4.1-mini | 0.4 | 1.6 |  |
+| 61 | qwen/qwen3-vl-235b-a22b-instruct | 0.21 | 1.9 |  |
+| 62 | openai/gpt-5-mini | 0.25 | 2 |  |
+| 63 | xiaomi/mimo-v2.5 | 0.4 | 2 |  |
+| 64 | test | 1 | 2 |  |
+| 65 | z-ai/glm-4.6 | 0.6 | 2.2 |  |
+| 66 | z-ai/glm-4.7 | 0.6 | 2.2 |  |
+| 67 | google/gemini-2.5-flash | 0.3 | 2.5 |  |
+| 68 | google/gemini-3.5-flash-lite | 0.3 | 2.5 |  |
+| 69 | x-ai/grok-4.3 | 1.25 | 2.5 |  |
+| 70 | deepseek/deepseek-v4-pro | 1.3 | 2.6 |  |
+| 71 | google/gemini-3-flash-preview | 0.5 | 3 |  |
+| 72 | moonshotai/kimi-k2.5 | 0.57 | 3 |  |
+| 73 | z-ai/glm-5 | 1 | 3.2 |  |
+| 74 | meta-llama_llama-3.1-405b-instruct | 3.5 | 3.5 |  |
+| 75 | google/gemini-3.7-flash | 0.75 | 3.75 |  |
+| 76 | google/gemini-3.8-flash | 0.75 | 3.75 |  |
+| 77 | moonshotai/kimi-k2.6 | 0.95 | 4 |  |
+| 78 | o4-mini | 1.1 | 4.4 |  |
+| 79 | z-ai/glm-5.3 | 1.4 | 4.4 | high, low |
+| 80 | openai/gpt-5.4-mini | 0.75 | 4.5 |  |
+| 81 | deepseek-v3.1 | 1.23 | 4.94 |  |
+| 82 | anthropic/claude-haiku-4.5 | 1 | 5 |  |
+| 83 | openai/gpt-4.1 | 2 | 8 |  |
+| 84 | google/gemini-2.5-pro | 1.25 | 10 |  |
+| 85 | gpt-5-chat | 1.25 | 10 |  |
+| 86 | openai/gpt-5 | 1.25 | 10 |  |
+| 87 | openai/gpt-5.1 | 1.25 | 10 |  |
+| 88 | anthropic/claude-sonnet-5.5 | 2 | 10 |  |
+| 89 | openai/gpt-6-sol | 2 | 10 |  |
+| 90 | openai/gpt-6.1-sol | 2 | 10 |  |
+| 91 | openai/gpt-4o | 2.5 | 10 |  |
+| 92 | gemini-3-pro-preview | 2 | 12 |  |
+| 93 | gemini-3.0-pro | 2 | 12 |  |
+| 94 | google/gemini-3.1-pro-preview | 2 | 12 |  |
+| 95 | openai/gpt-5.6-terra | 2 | 12 |  |
+| 96 | gpt-5.3-chat | 1.75 | 14 |  |
+| 97 | openai/gpt-5.2 | 1.75 | 14 |  |
+| 98 | openai/gpt-5.2-chat | 1.75 | 14 |  |
+| 99 | openai/gpt-5.4 | 2.5 | 15 |  |
+| 100 | anthropic/claude-sonnet-4 | 3 | 15 |  |
+| 101 | anthropic/claude-sonnet-4.5 | 3 | 15 |  |
+| 102 | moonshotai/kimi-k3 | 3 | 15 |  |
+| 103 | anthropic/claude-opus-5.5 | 4 | 20 |  |
+| 104 | openai/gpt-5.6-sol | 4 | 20 |  |
+| 105 | anthropic/claude-opus-4.6 | 5 | 25 |  |
+| 106 | anthropic/claude-opus-4.7 | 5 | 25 |  |
+| 107 | grok-4 | 5.5 | 27.5 |  |
+| 108 | openai/gpt-5.5 | 5 | 30 |  |
+| 109 | anthropic/claude-opus-4.1 | 15 | 75 |  |

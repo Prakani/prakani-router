@@ -1,0 +1,42 @@
+# Every step runs on the shared base image with the project mounted at /workspace (no project image to rebuild).
+# `cpu` runs data and API steps, `gpu` runs training and model scoring; the Makefile holds the commands.
+x-base: &base
+  image: ml-base:unsloth-trl0.22-transformers-main
+  working_dir: /workspace
+  entrypoint: python
+  environment:
+    # code folders on the import path, so modules import each other by name from any folder
+    PYTHONPATH: /workspace/lib:/workspace/build:/workspace/callers:/workspace/train:/workspace/router:/workspace/eval:/workspace/runs/pylibs
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  volumes:
+    - .:/workspace
+    - ~/llm_models/huggingface_cache:/cache/huggingface  # base image sets HF_HOME / HF_DATASETS_CACHE here
+    - ~/llm_models:/models:ro
+    - ${ROUTERARENA:-../../leaderboards/RouterArena}:/routerarena:ro
+
+services:
+  cpu:
+    <<: *base
+
+  gpu:
+    <<: *base
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${GPU:?set GPU in .env}
+      PYTHONPATH: /workspace/lib:/workspace/build:/workspace/callers:/workspace/train:/workspace/router:/workspace/eval:/workspace/runs/pylibs
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+
+  # runs model-written code (callers/run_code.py): no network, no API key, project read-only; grades go to /out
+  sandbox:
+    image: ml-base:unsloth-trl0.22-transformers-main
+    working_dir: /workspace
+    entrypoint: python
+    network_mode: none
+    environment:
+      PYTHONPATH: /workspace/lib:/workspace/build:/workspace/callers:/workspace/eval
+    volumes:
+      - .:/workspace:ro
+      - ./data/code_grades:/out
+    tmpfs:
+      - /tmp
