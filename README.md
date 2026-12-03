@@ -1,25 +1,29 @@
 # Prakani Router
 
-**Prakani Router 1.0** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
+**Prakani Router 1.1** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
 picks which model of a fixed pool answers, trading accuracy against cost.
 
-Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0).
+Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0) (unchanged in
+1.1, which changes only the multiple-choice step).
 Leaderboard: [RouterArena](https://github.com/RouteWorks/RouterArena).
 
 ## Result
 
 RouterArena `full` (8,400 queries), RouterArena's own evaluator, every routing call counted in `router_usage`:
 
-| accuracy | cost per 1K queries | RouterArena score | robustness |
-|---|---|---|---|
-| 81.28% | $0.737 (answers $0.631, router calls $0.106) | **77.37** | 76.19 |
+| version | accuracy | cost per 1K queries | RouterArena score | robustness |
+|---|---|---|---|---|
+| **1.1** (local evaluator) | 81.39% | $0.649 (answers $0.551, router calls $0.099) | **77.69** | 81.19 |
+| 1.0 (official evaluation) | 81.27% | $0.737 (answers $0.631, router calls $0.106) | 77.36 | 76.19 |
 
 ## How it routes
 
-1. **Multiple choice first.** If the query lists lettered options, typesafe/jev-1.14 is asked through OpenRouter's
-   Decisions API which option is right (the query is the state, the options the criteria). If its top probability
-   is at least 0.85, jev's choice is the answer. Otherwise the call is recorded in `router_usage` and step 2 picks
-   the model. jev answers 47% of the queries.
+1. **Multiple choice first.** If the query lists lettered options, two decision models, typesafe/jev-1.14 and
+   liquid/d1.3-ultra, are asked through OpenRouter's Decisions API which option is right (the query is the state, the
+   options the criteria), and their option probabilities are averaged. If the top averaged option is jev's own choice
+   with probability at least 0.60, jev's choice is the answer. Otherwise step 2 picks the model. Every decision call
+   that does not answer is recorded in `router_usage`. jev answers 57% of the queries. (1.0 used jev alone with a 0.85
+   threshold; the second model was chosen by a screen of seven decision models on our own data, `eval/decision_select.py`.)
 2. **Learned router.** For each model of the pool it predicts the probability that the model answers the query
    correctly, as the mean of two predictors:
    - a LoRA fine-tune of [vllm-sr/d3-mini](https://huggingface.co/vllm-sr/d3-mini) (4.5B), one question per model
@@ -30,7 +34,7 @@ RouterArena `full` (8,400 queries), RouterArena's own evaluator, every routing c
    P(correct) − 45 × predicted cost.
 
 Pool: deepseek/deepseek-v4-flash, google/gemma-4-31b-it, deepseek/deepseek-v4.1-flash, google/gemini-3.8-flash (and
-jev-1.14 for confident multiple choice). Answering settings: reasoning off for the DeepSeek and Gemma models;
+jev-1.14 for confident multiple choice, with d1.3-ultra as a second vote). Answering settings: reasoning off for the DeepSeek and Gemma models;
 gemini-3.8-flash does not allow reasoning off, so it runs with reasoning effort "minimal", and its reasoning tokens
 are counted in its output tokens (and cost). The router's own models run locally and are priced by RouterArena's
 local-model rule (`model_cost/local_pricing.yaml`).
@@ -44,11 +48,11 @@ RouterArena is an evaluation-only dataset, and this router is built without it:
   `sub_10` split. Other submissions' predictions and results were not used to train, tune or choose the pool.
 - **Every training item is checked against RouterArena's prompts** (exact and near-duplicate overlap); overlapping
   items are dropped (`build/overlap.py`).
-- **Every choice of pool, threshold, cost weight, checkpoint and router mix is made on a validation split of our own
-  data** and confirmed on a held-out split. RouterArena is only scored; every scoring run is declared beforehand and
+- **Every choice of pool, decision models, threshold, cost weight, checkpoint and router mix is made on a validation
+  split of our own data** and confirmed on a held-out split. RouterArena is only scored; every scoring run is declared beforehand and
   logged, with negative results, in [docs/experiments.md](docs/experiments.md).
 - **Routing depends on the query's content only**, never on which dataset it came from.
-- **Self-audit** (`eval/arena_audit.py`): on the public `sub_10` queries accuracy is 84.35% vs 80.95% on the rest
+- **Self-audit of 1.0** (`eval/arena_audit.py`): on the public `sub_10` queries accuracy is 84.35% vs 80.95% on the rest
   (+3.4 points; +2.8 within the same source datasets). The router's model shares are nearly the same on both sides
   (jev 48.8% vs 47.3%, gemini 44.0% vs 46.0%), and jev and gemini are each more accurate on `sub_10`: `sub_10` is
   easier for the same models (as RouterArena notes), not routed differently.
@@ -56,18 +60,19 @@ RouterArena is an evaluation-only dataset, and this router is built without it:
 Training data: 5,587 items (4,296 train, 559 val, 732 held-out) from public benchmarks (multiple choice, math,
 reading, short answer, translation, and a hard set: Omni-MATH, MathArena, TheoremQA, SuperGPQA, BBEH, Lichess
 puzzles), each answered by every pool model and graded by us. On our held-out items the full router scores 80.0
-(RouterArena's formula, router cost included), against 77.4 for our earlier rule-based router.
+(RouterArena's formula, router cost included; 80.5 with 1.1's multiple-choice step), against 77.4 for our earlier
+rule-based router.
 
 ## Layout
 
 | Folder | Contents |
 |---|---|
 | `build/` | External item sets, overlap check against RouterArena prompts, train / val / held-out splits |
-| `callers/` | Pool runner (OpenRouter), graders, sandboxed code runner |
+| `callers/` | Pool runner (OpenRouter), decision-model caller, graders, sandboxed code runner |
 | `train/` | d3 LoRA fine-tune for per-model correctness |
 | `router/` | `predict.py`: per-model P(correct) from a trained adapter, through d3's own inference |
-| `eval/` | Held-out evaluation of the whole router, router choice with router cost counted, self-audit |
-| `submit/` | RouterArena: routing decisions, router token counts, answers, `router_usage` |
+| `eval/` | Held-out evaluation of the whole router, router choice with router cost counted, decision-model choice, self-audit |
+| `submit/` | RouterArena: router class (`prakani_router.py`), routing decisions, router token counts, answers, `router_usage` |
 | `lib/` | `resume.py`: crash-safe, resumable jsonl output used by every long job |
 | `docs/` | `PLAN.md` (decisions and rules), `experiments.md` (log of every run and decision) |
 
@@ -87,13 +92,17 @@ docker compose run --rm gpu submit/route_arena.py --split robustness --out data/
 docker compose run --rm gpu submit/router_tokens.py --out data/arena/router_tokens.jsonl
 cat data/arena/decisions_full.jsonl data/arena/decisions_rob.jsonl \
     > <RouterArena>/router_inference/cache/prakani_router_decisions.jsonl
-# in RouterArena:
+cp submit/prakani_router.py <RouterArena>/router_inference/router/
+# in RouterArena: both decision models on every lettered query (cached), then the prediction files
+#   uv run python -m router_inference.router.prakani_router full --max-usd 0.2
+#   uv run python -m router_inference.router.prakani_router robustness --max-usd 0.1
 #   uv run python router_inference/generate_prediction_file.py prakani-router full
 #   uv run python router_inference/generate_prediction_file.py prakani-router robustness
 # answers (our caller, same settings as our labels), jev answers, and every router call in router_usage
-python submit/jev_rows.py answers --predictions <pred> --decisions <jev cache>
+DEC="typesafe/jev-1.14=<jev cache> liquid/d1.3-ultra=<d1.3 cache>"
+python submit/jev_rows.py answers --predictions <pred> --decisions $DEC
 docker compose run --rm cpu submit/fill_answers.py --predictions /routerarena/<pred> --max-usd 10
-python submit/jev_rows.py usage --predictions <pred> --decisions <jev cache>
+python submit/jev_rows.py usage --predictions <pred> --decisions $DEC
 python submit/router_usage.py --predictions <pred>
 ```
 
@@ -101,7 +110,7 @@ python submit/router_usage.py --predictions <pred>
 
 ```bibtex
 @misc{mariapan2026prakanirouter,
-  title        = {Prakani Router 1.0},
+  title        = {Prakani Router},
   author       = {Mariapan, Vijay},
   organization = {artelligence.ai},
   year         = {2026},

@@ -3,13 +3,14 @@
     python submit/router_usage.py --predictions <ra>/router_inference/predictions/prakani-router.json \
         --tokens data/arena/router_tokens.jsonl --release runs/release-1.0
 
-Every regular row the router routed (any row not answered by jev) gets two calls, priced by RouterArena as local
+Every regular row the router routed (any row not answered by a decision model) gets two calls, priced by RouterArena as local
 models (model_profiles.yaml, local_pricing.yaml):
   google/embeddinggemma-2: the query embedding (its input tokens, prompt included), used for the cost estimates and
     the ridge's P(correct)
   vllm-sr/d3-mini: one sequence per arm (sum of the sequences' tokens; one output position per arm counted as an
     output token although nothing is generated)
-Rows answered by jev made no router call. Entries this script wrote before are replaced, others (jev) are kept.
+Rows answered by a decision model made no router call. Entries this script wrote before are replaced, others (the
+decision models', from jev_rows.py) are kept.
 Rewrites the predictions file in place. No API calls.
 """
 
@@ -19,7 +20,7 @@ import json
 
 D3_MODEL = {"/models/d3-mini": "vllm-sr/d3-mini"}
 EMB = "google/embeddinggemma-2"
-JEV = "typesafe/jev-1.14"
+DECIDERS = {"typesafe/jev-1.14", "liquid/d1.3-ultra"}  # their rows answer through the Decisions API: no router call
 
 
 def main():
@@ -36,7 +37,7 @@ def main():
     ours = {EMB} | {m for m, _ in d3}
     n = 0
     for p in preds:
-        if p.get("for_optimality") or p["prediction"] == JEV:
+        if p.get("for_optimality") or p["prediction"] in DECIDERS:
             continue
         t = tok[hashlib.sha1(p["prompt"].encode()).hexdigest()]
         usage = [u for u in (p.get("router_usage") or []) if u["model"] not in ours]

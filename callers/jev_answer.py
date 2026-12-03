@@ -3,9 +3,11 @@ the item's context and question are the state, its options (or labels) the crite
 returns a probability per option and we take the most likely one.
 
     python callers/jev_answer.py --ids runs/stage1_ids.txt --max-usd 0.25
+    python callers/jev_answer.py --ids runs/decision_ids.txt --model perplexity/pplx-decider-v1.3:free --price-in 0.02 ...
 
-Rows go to data/pool/typesafe__jev-1.14__decisions.jsonl in the pool-cache format (score graded here, RouterArena
-price: $0.042 per million input tokens, output free), so eval/pool_report.py-style comparisons can read them.
+Rows go to data/pool/<model>__decisions.jsonl in the pool-cache format (score graded here, RouterArena price:
+--price-in USD per million input tokens, output free), so eval/pool_report.py-style comparisons can read them.
+Any decision model on the Decisions API works; the default is typesafe/jev-1.14.
 """
 
 import argparse
@@ -23,10 +25,13 @@ from sources import LETTERS
 URL = "https://openrouter.ai/api/alpha/decisions"
 MODEL = "typesafe/jev-1.14"
 PRICE_IN = 0.042  # RouterArena model_profiles.yaml, USD per million input tokens; output is free
-OUT = "data/pool/typesafe__jev-1.14__decisions.jsonl"
 
 
-def request(it):
+def out_path(model):
+    return f"data/pool/{model.replace('/', '__')}__decisions.jsonl"
+
+
+def request(it, model=MODEL):
     state = "\n\n".join(p for p in [it.get("context") or "", it["question"], ASK.get(it["source"], "")] if p)
     if it["task"] == "mcq":
         crit = {LETTERS[i]: str(o)[:2000] or "(empty)" for i, o in enumerate(it["options"])}
@@ -34,7 +39,7 @@ def request(it):
     else:
         crit = {lab: lab for lab in it["labels"]}
         instr = "Which answer is correct?"
-    return {"model": MODEL, "state": state, "questions": {"answer": {"type": "choice", "instructions": instr,
+    return {"model": model, "state": state, "questions": {"answer": {"type": "choice", "instructions": instr,
                                                                      "criteria": crit}}}
 
 
@@ -50,7 +55,11 @@ def main():
     ap.add_argument("--items", default="data/items.jsonl")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--max-usd", type=float, required=True)
+    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--price-in", type=float, default=PRICE_IN,
+                    help="RouterArena-style price, USD per million input tokens (output is free)")
     a = ap.parse_args()
+    OUT = out_path(a.model)
     key = os.environ["OPENROUTER_API_KEY"]
     want = {l.strip() for l in open(a.ids) if l.strip()}
     items = [it for it in map(json.loads, open(a.items)) if it["id"] in want and it["task"] in ("mcq", "label")]
@@ -65,7 +74,7 @@ def main():
     def work(client, it):
         if stop.is_set():
             return None
-        body, err = request(it), None
+        body, err = request(it, a.model), None
         for attempt in range(4):
             try:
                 t0 = time.time()
@@ -77,10 +86,10 @@ def main():
                 u = j.get("usage", {})
                 tin = u.get("prompt_tokens") or u.get("input_tokens") or 0
                 tout = u.get("completion_tokens") or u.get("output_tokens") or 0  # reported, priced at $0
-                row = {"id": it["id"], "model": MODEL, "source": it["source"], "task": it["task"], "ok": True,
+                row = {"id": it["id"], "model": a.model, "source": it["source"], "task": it["task"], "ok": True,
                        "extracted": ans["choice"], "probabilities": ans.get("probabilities"),
                        "score": grade(it, ans["choice"]), "input_tokens": tin, "output_tokens": tout,
-                       "usage": u, "charged_usd": u.get("cost"), "routerarena_usd": tin * PRICE_IN / 1e6,
+                       "usage": u, "charged_usd": u.get("cost"), "routerarena_usd": tin * a.price_in / 1e6,
                        "jev_model": j.get("model"), "latency_s": round(time.time() - t0, 2)}
                 break
             except Exception as e:

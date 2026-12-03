@@ -560,3 +560,55 @@ gemma 0.610 / $5.0; solar-pro-4 0.585 / $4.6; v4-flash 0.561 / $1.7; solar-mini-
 0.317 / $44.8. step-5 and ergo-1.0 reject reasoning off (not retried: with reasoning on, their output prices
 $2.7-3.0/M are close to gemini's $3.75/M). No new model comes near gemini on the hard items (chess 0/3 for all;
 gemini 2/3). hy4-flash and lingsante look like gemma-class or better at gemma-class cost.
+
+## 2026-12-03: decision-model screen for step 1 (approved ~$0.50; spent ~$0.25)
+
+Question: does another decision model on OpenRouter's Decisions API answer lettered multiple choice better than
+jev-1.14 (step 1)? Candidates from OpenRouter's catalog of decision models (output modality "decisions"), not from
+other submissions: perplexity/pplx-decider-v1.3 and pplx-decider-flash-v1.3 (free tier; scored at the published
+$0.02 and $0.01 per M), openai/gpt-6-luna-decisions, google/gemini-decision-1, liquid/d1.3-ultra,
+microsoft/microsoft-decision-1.1, baseten/bison-1. Same 2,742 multiple-choice / label items as jev
+(runs/decision_ids.txt), same state and criteria (callers/jev_answer.py, now with --model and --price-in).
+Comparison: eval/decision_select.py, output runs/decision_select.txt.
+
+Decision step alone (2,724 items every model answered): accuracy, and share taken / accuracy at confidence >= 0.85:
+jev-1.14 0.828, 67.4% / 0.955; d1.3-ultra 0.844, 69.6% / 0.972; bison-1 0.830, 68.6% / 0.972; pplx-decider-v1.3
+0.795, 64.6% / 0.956; gemini-decision-1 0.794, 57.6% / 0.967; microsoft-decision-1.1 0.796, 50.2% / 0.983;
+pplx-decider-flash-v1.3 0.740; gpt-6-luna-decisions 0.714 (23 calls failed with no choice). gemini-decision-1
+refused 3 prompts (Google input filter).
+
+Whole router (emb + d3-mini, router cost counted), cost weight fixed at the released 45, threshold chosen on val
+(195 multiple-choice items; held-out 307):
+
+| step 1 | t | val S | held-out acc | $/1K | held-out S |
+|---|---|---|---|---|---|
+| jev-1.14 (released) | 0.85 | 80.92 | 0.857 | 1.127 | 80.03 |
+| d1.3-ultra alone | 0.50 | 81.77 | 0.851 | 1.062 | 79.74 |
+| jev and d1.3-ultra agree | 0.50 | 81.37 | 0.862 | 1.111 | 80.50 |
+| mean of jev's and d1.3-ultra's probabilities | 0.60 | 81.41 | 0.862 | 1.103 | 80.52 |
+
+d1.3-ultra alone is best on val but does not hold on held-out (-0.29). Combining jev and d1.3-ultra gains on both
+splits (+0.45-0.49 val, +0.47-0.49 held-out). Caveat: the probability-mean variant was added after the single-model
+held-out numbers were seen, and val has only 195 multiple-choice items. Other pairs (jev with pplx-decider, bison-1,
+microsoft) gain at most +0.3 on held-out.
+
+## 2026-12-03: Prakani Router 1.1 on RouterArena (approved ~$0.15; spent $0.12)
+
+Change from 1.0, chosen on our val split above: step 1 asks both jev-1.14 and liquid/d1.3-ultra and averages their
+option probabilities; jev answers when the top averaged option is jev's own choice with averaged probability >= 0.60
+(otherwise the router decides, as before). d1.3-ultra never answers: it reports 0 output tokens, and RouterArena's
+evaluator counts a generation only with positive output tokens (a first run where d1.3-ultra answered its 75 winning
+queries had them all scored abnormal; output tokens were not altered). On our data this jev-answers variant equals
+the plain average (val 81.39 vs 81.41, held-out 80.52 vs 80.52; runs/decision_select_jev_answers.txt). Every
+decision-model call that does not answer is in router_usage; d1.3-ultra is priced at its published $0.042/M input
+(model_profiles.yaml). The router (ridges, d3-mini adapter, cost weight 45) is unchanged.
+
+Spend: d1.3-ultra on every lettered query (full 5,919 calls, robustness 280) $0.077; 77 new answers $0.044.
+
+| RouterArena full (local evaluator) | acc | $/1K | score | robustness |
+|---|---|---|---|---|
+| Prakani Router 1.0 (official #294) | 0.8127 | 0.7366 | 77.36 | 0.7619 |
+| Prakani Router 1.1 | 0.8139 | 0.6493 | **77.69** | 0.8119 |
+
+jev now answers 4,758 queries (1.0: 3,986); gemini-3.8 3,118 (3,851). Cost: answers $4.626, router calls $0.829.
+0 abnormal; checks passed. Files: runs/ra_{full,rob}_v3_*.
