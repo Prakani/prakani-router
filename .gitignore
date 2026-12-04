@@ -5,6 +5,7 @@ data/*
 !data/.gitkeep
 # release folders: weights go to Hugging Face; git keeps the card and small files
 hf/*/*.safetensors
+hf/*/*.onnx
 __pycache__/
 *.pyc
 .cache/

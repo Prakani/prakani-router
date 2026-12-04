@@ -612,3 +612,172 @@ Spend: d1.3-ultra on every lettered query (full 5,919 calls, robustness 280) $0.
 
 jev now answers 4,758 queries (1.0: 3,986); gemini-3.8 3,118 (3,851). Cost: answers $4.626, router calls $0.829.
 0 abnormal; checks passed. Files: runs/ra_{full,rob}_v3_*.
+
+## 2026-12-03: accuracy levers for 1.1 (approved: free tests + ~$1 smoke; spent $0.25)
+
+Where 1.1 loses accuracy on our val + held-out (eval/acc_breakdown.py; 1,291 items): router 0.866, oracle over the
+four arms and the decision step 0.924, gemini alone 0.875. Largest loss: hard items (21% of items) router 0.684,
+gemini alone 0.720, oracle 0.796 (2.4 of the 5.8 points lost); multiple choice 1.0, labels 0.85, math 0.77.
+
+- B, multiple-choice vote (eval/mcq_vote.py, runs/mcq_vote.txt): when the routed model's letter differs from an
+  option both decision models agree on, return jev's letter. The routed model (mostly gemini) is usually right in
+  those cases: held-out 80.41 at the val-chosen t2 0.5 vs 80.52 without. Rejected.
+- C, d3-flash back in the router with its cost (eval/flash_recheck.py, runs/flash_recheck.txt): val 81.20 vs 81.39,
+  held-out 80.39 vs 80.71. Rejected.
+- A, more gemini-3.8 reasoning on hard items: 30 hard train items (runs/gemini_low_smoke_ids.txt). minimal 25/30,
+  $0.0058/item; low 25/30 (identical per item), $0.0056; medium 25/30 (one gained, one lost), $0.0110. More
+  reasoning does not raise gemini-3.8's accuracy here. Rejected; spend $0.25.
+- No model already labelled in our pool files beats gemini-3.8 on the eval hard items (gpt-6-luna@low 0.43,
+  gpt-5.6-luna@low 0.46, haiku-5.5 0.42, v4.1 0.50, gemma 0.51 vs gemini 0.72).
+
+## 2026-12-03: inkling-2-small smoke test (approved, cap $0.30; spent $0.12)
+
+Question: is thinkingmachines/inkling-2-small (not in RouterArena's price table; OpenRouter list $0.15 in / $0.50 out
+per M) worth labelling as a fifth arm? Reasoning cannot be disabled on any endpoint ("Reasoning is mandatory"), so it
+runs with effort minimal (PrimeIntellect fp4, flex first). Items: the 30 hard train items of the gemini escalation
+test plus 200 random val items (`runs/inkling2s_smoke_ids.txt`). 230 ok, 3 cut at 32,768 tokens. Output:
+`runs/inkling2s_smoke.txt`.
+
+| items | v4-flash | gemma-4-31b | v4.1-flash | gemini-3.8-flash | inkling-2-small |
+|---|---|---|---|---|---|
+| 30 hard: acc / $ per 1K | 0.633 / 0.19 | 0.700 / 0.54 | 0.667 / 1.40 | 0.833 / 5.83 | 0.833 / 2.19 |
+| 200 val: acc / $ per 1K | 0.753 / 0.08 | 0.759 / 0.23 | 0.773 / 0.48 | 0.869 / 2.33 | 0.803 / 0.89 |
+
+Weak on chess (0.44 vs gemini 0.78) and short answer (0.75 vs 0.88); on par with gemini on math, mcq and label.
+Cost-aware oracle on the 200 val items (perfect knowledge, upper bound): adding it raises S from 86.68 to 87.25 at lam
+45, picked on 4% of items. Next: the staged check below.
+
+## 2026-12-03: inkling-2-small as a fifth arm, staged check (approved ~$1; spent $0.58)
+
+Rule set before running: continue to full labelling only if the fifth arm raises held-out S by >= 0.3, with threshold
+and lam chosen on val. Labelled on all val and held-out items (1,291; 0 failed). inkling's P(correct) and cost come
+from embedding ridges fitted on val (out-of-fold on val, all of val for held-out); 4 arms unchanged
+(`eval/inkling_arm.py`, output `runs/inkling_arm.txt`).
+
+| router | val S | held-out acc | $/1K | held-out S | inkling routed |
+|---|---|---|---|---|---|
+| 1.1 (emb + d3-mini, 4 arms) | **81.39** | 0.861 | 0.967 | **80.71** | |
+| 1.1 + inkling (ridge) | 80.41 | 0.852 | 1.050 | 79.83 | 48% |
+| ridge only, 4 arms | 80.73 | 0.846 | 0.740 | 80.07 | |
+| ridge only, 4 arms + inkling | 80.36 | 0.867 | 1.398 | 80.34 | 40% |
+
+Val prefers the 4 arms in both comparisons; mixed into 1.1 it loses 0.9 on held-out. inkling is routed far more than
+the oracle's 4%: its predicted P is too optimistic for its cost (its typical-item accuracy is 0.80 vs gemini 0.87).
+Decision: negative; inkling-2-small is not added and the train items are not labelled. Total spent on inkling-2-small
+$0.70.
+
+## 2026-12-03: lite router on vllm-sr/d3-edge (0.59B), for the Harness (local only, no spend)
+
+Goal: a router light enough for the Harness: one small vllm-sr decision model, no embedding model, no Decisions-API
+call. d3-edge LoRA trained with 1.1's recipe (`train/train_router.py --base /models/d3-edge`, 2 epochs, best val loss
+0.424 at step 500 vs d3-mini 0.411; 21 min on a shared RTX PRO 6000). Evaluation `eval/edge_select.py` (cost weight
+chosen on val), output `runs/edge_select.txt`. Per-arm cost without an embedder: ridge on length features, or on
+TF-IDF word + char n-grams.
+
+| router | val S | held-out acc | $/1K | held-out S | gemini share |
+|---|---|---|---|---|---|
+| 1.1 (emb + d3-mini + jev~~d1.3 API) | 81.39 | 0.861 | 0.967 | **80.71** | 36% |
+| emb + d3-mini, no decision API | 80.69 | 0.855 | 1.257 | 79.67 | 40% |
+| d3-mini alone, length cost | 79.65 | 0.850 | 1.617 | 78.60 | 36% |
+| d3-edge alone, length cost | 79.15 | 0.874 | 2.952 | 78.68 | 90% |
+| d3-edge alone, TF-IDF cost | 79.52 | 0.873 | 2.619 | 78.97 | 84% |
+| d3-edge + emb ridge | 80.75 | 0.836 | 0.826 | 79.06 | 32% |
+| always gemini-3.8-flash (no router) | 78.83 | 0.880 | 3.010 | 79.01 | 100% |
+
+Finding: without the decision step, a router on one small model does not beat always sending to gemini on our data
+(d3-edge alone 78.97 vs 79.01); val picks a small cost weight and routes 84-90% to gemini. 1.1's margin comes mostly
+from the multiple-choice decision step (+1.0) and the embedding ridges.
+
+Follow-up, same day: d3-edge zero-shot as the multiple-choice decision step (`callers/d3_answer.py`, local, 2,742
+multiple-choice / label items, LoRA off). Accuracy on our multiple-choice items: val 0.446, held-out 0.430 (jev 0.723 /
+0.834, d1.3-ultra 0.774 / 0.834); at confidence >= 0.9 it takes 18-20% at 0.92-0.93. Inside the lite router the step
+is chosen at t 0.9 on val and lowers held-out S (78.71 vs 78.97 without it). Negative: d3-edge is too weak to answer
+multiple choice itself.
+
+CPU check (`eval/edge_cpu_bench.py`, output `runs/edge_cpu_bench.txt`): d3-edge + merged LoRA on CPU without the GPU
+kernels (as a CPU-only install would be), 100 held-out queries one at a time (median 94 tokens): median 7.2 s at 4
+threads, 4.0 s at 8 (p90 19 s / 10 s); 2.6 GB peak memory; predictions match the GPU ones (max difference 0.005).
+The linear-attention layers fall back to the reference PyTorch implementation, and each of the 4 arm questions is a
+separate forward pass. Not usable per request on CPU as is.
+
+## 2026-12-03: lite router on vllm-sr/vela3.1-pico-150m (153M encoder), for the Harness (local only, no spend)
+
+d3-edge is too slow on CPU, so the lite router uses the smallest vllm-sr model built for CPU. One encoder pass per
+query (mean-pooled last hidden state), no decision API. Outputs: `runs/edge_select.txt`, `runs/vela_curve.txt`,
+`runs/vela_cpu_bench.txt`, `runs/vela_int8_check.txt`.
+
+- Frozen encoder + ridges (score and cost per arm, fitted on train; `eval/vela_embed.py`): val S 79.89, held-out acc
+  0.830 at $0.638/1K, S 79.07 (always gemini 79.01 at $3.01; embeddinggemma ridge 78.81; d3-edge 78.97).
+- Fine-tuned encoder + heads (`train/train_vela.py`, 4 epochs, best val loss 0.417 at step 500 vs d3-mini 0.411 and
+  d3-edge 0.424; 7 min): held-out S 78.26 (own cost head) / 78.34 (ridge cost) / 78.72 (mixed with the frozen ridge).
+  Not better than the frozen ridge; with 1.1's jev~~d1.3 step it reaches 79.91 (1.1: 80.71).
+- Accuracy vs cost (frozen ridge, held-out): lam 5 acc 0.873 $2.65; lam 40 acc 0.840 $0.95; lam 90 acc 0.830 $0.63;
+  lam 200 acc 0.796 $0.27.
+- CPU, one query at a time (median 97 tokens): fp32 PyTorch 99 ms median at 4 threads (p90 370 ms); the package's
+  int8 ONNX encoder 54 ms (p90 239 ms), 65 ms at 2 threads. int8 vs fp32 embeddings: cosine median 0.9985; same
+  routing pick on 88% of held-out items with the same accuracy and cost (lam 90: 0.829 / $0.59 vs 0.830 / $0.63).
+
+Proposed (pending the user): the lite router is the frozen vela3.1-pico-150m encoder (int8 ONNX) + 8 ridge heads; the cost weight is set
+by the Harness's accuracy / cost preference.
+
+Follow-up, same day: the fine-tuned pico overfits (train BCE 0.275 vs held-out 0.427; val loss rises after step 500).
+Fixes tried (`train/train_vela.py --aug [--freeze-layers 12]`): a fresh label-preserving rendering of each training
+item per step (option shuffle, drop one wrong option, context crop, 10% word dropout, generic wrappers of our own),
+and freezing the embeddings + lower 12 of 24 layers. Output `runs/vela_aug_curve.txt` (cost weight chosen on val;
+"acc at <= $x": best held-out accuracy within that cost).
+
+| router | train / held-out BCE | held-out pair acc | held-out acc, $/1K, S | acc at <= $0.65 / $1.00 / $1.65 |
+|---|---|---|---|---|
+| frozen + ridges | 0.416 / 0.423 | 0.701 | 0.830, 0.63, 79.09 | 0.834 / 0.840 / 0.853 |
+| fine-tuned | 0.275 / 0.427 | 0.712 | 0.845, 1.61, 78.27 | 0.818 / 0.836 / 0.845 |
+| fine-tuned + aug | 0.300 / 0.434 | 0.702 | 0.848, 1.26, 79.09 | 0.815 / 0.843 / 0.849 |
+| fine-tuned + aug + freeze 12 | 0.371 / **0.403** | **0.723** | 0.837, 0.72, **79.43** | 0.828 / **0.847** / **0.856** |
+
+Augmentation alone barely narrows the gap; with the lower half frozen the gap drops from 0.15 to 0.03 and it is the
+best lite router (+0.34 S over the frozen ridge, within noise on 732 items). Same size and speed at inference.
+
+Packaged, same day (user approved the ONNX export): `train/export_vela.py` puts the fine-tuned + aug + freeze-12
+encoder, mean pool and both heads in one ONNX graph (ids -> P(correct), cost per arm) and quantises it the way the
+vela package's own int8 file is made (dynamic int8, MLP down projections kept fp32; heads fp32). Checked against the
+GPU predictions (lam 70.8, chosen on val); the int8 variant was chosen on val agreement:
+
+| file | same pick as GPU, val / held-out | held-out acc, $/1K, S (own val lam) | CPU median / p90, 4 threads |
+|---|---|---|---|
+| fp32 ONNX | 0.982 / 0.990 | 0.836, 0.72, 79.31 | 71 / 471 ms |
+| int8 per-tensor | 0.882 / 0.852 | 0.838, 0.93, 79.00 | 50 / 350 ms |
+| int8 per-channel | 0.531 / 0.488 | 0.834, 0.84, 78.87 | 51 / 349 ms |
+| **int8 per-channel, 7-bit (shipped)** | **0.945 / 0.925** | 0.843, 0.81, 79.64 | 51 / 349 ms |
+
+(8-bit per-channel weights break down on x86 int8 kernels; 7-bit avoids the saturation.) Package
+`hf/prakani-lite-router-0.1/` (204 MB; ONNX git-ignored): `router_int8.onnx`, `tokenizer.json` (plain `tokenizers`
+gives the same ids as training on all 1,291 val/held-out queries), `router.json` (arms, OpenRouter endpoints and
+reasoning settings from `callers/pool.py`, presets), `router.py` (onnxruntime + tokenizers + numpy only; smoke-tested
+in a clean python:3.11-slim), README. Presets on held-out: quality lam 10: 0.882 at $2.82/1K; balanced lam 63.1: 0.843
+at $0.81; cheap lam 200: 0.799 at $0.39.
+
+Quantisation fixed, 2026-12-03/04 (`train/quant_vela.py`, supersedes `export_vela.py`; reports
+`runs/quant_sweep1.txt`, `quant_sweep2_mixed.txt`, `quant_sweep3_weightonly.txt`, `runs/quant_vela4.log`). Neither
+the vela package nor the vllm-sr tooling publishes an int8 recipe: the package's `encoder_q8_xdown.onnx` is dynamic
+int8 with the down projections in fp32, and the vllm-sr exports ship fp32 / fp16 (heads, mean pool and RoPE kept
+fp32) and serve CPUs in fp32 or native bf16. Our CPU (Ryzen 9 5900X) is AVX2 without VNNI, where U8S8 int8 saturates.
+All measured against our fp32 ONNX (not the GPU bf16 preds), cost weight 70.8 (fp32's val choice); "clear" = fp32's
+best arm ahead of the runner-up by > 0.02 in P - lam * cost (47% of queries).
+
+| int8 variant | same pick, val / held-out | clear picks, val / held-out | median ms (4 thr) |
+|---|---|---|---|
+| dyn U8S8 per-tensor | 0.889 / 0.857 | | 51 |
+| **dyn U8S8 per-channel 7-bit (shipped)** | 0.945 / 0.932 | **1.000 / 0.997** | **51** |
+| dyn U8U8 per-tensor / per-channel | 0.943 / 0.921, 0.934 / 0.928 | 0.996 / 1.000 | 56-60 |
+| static QDQ minmax (300 train queries), U8S8 / U8U8 | 0.741 / 0.801, 0.750 / 0.813 | | 57-60 |
+| static percentile | out of memory | | |
+| + 2-8 most sensitive layers in fp32 | 0.945-0.966 / 0.926-0.948 | | 49-58 |
+| weight-only int8 (MatMulNBits) block 32 / 128 / int8 compute | 0.980-0.987 / 0.978-0.995 | 1.000 / 1.000 | 94-154 |
+| weight-only int4 block 32 | 0.835 / 0.844 | 0.973 / 0.963 | 65 |
+
+Per-layer sensitivity is flat (layer 14 highest, mostly in the cost head); by type up_proj, v_proj, gate_proj worst:
+the error is activation quantisation spread over the encoder. Weight-only removes it but MLAS's 8-bit kernel is
+slower than fp32 on AVX2. Shipped: fp32 (exact) + dyn U8S8 per-channel 7-bit, chosen as the fastest variant with
+>= 99.5% of fp32's clear val picks; its flips are near-ties (held-out acc / $ at lam 70.8: 0.840 / $0.73 vs fp32
+0.836 / $0.72). `eval/lite_bench.py` (200 held-out queries): fp32 175 / 106 / 69 ms at 1 / 2 / 4 threads, ~870 MB;
+int8 108 / 61 / 46 ms, ~355 MB. Package gains `infer_fp32.py` / `infer_int8.py` (standalone CLI, JSON out);
+smoke-tested in a clean python:3.11-slim.

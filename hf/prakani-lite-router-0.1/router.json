@@ -1,0 +1,173 @@
+{
+ "name": "Prakani Lite Router 0.1",
+ "arms": [
+  "deepseek/deepseek-v4-flash",
+  "google/gemma-4-31b-it",
+  "deepseek/deepseek-v4.1-flash",
+  "google/gemini-3.8-flash"
+ ],
+ "base_model": "vllm-sr/vela3.1-pico-150m",
+ "onnx": {
+  "fp32": "router_fp32.onnx",
+  "int8": "router_int8.onnx"
+ },
+ "int8": "dyn U8S8 per-channel 7-bit; MLP down projections, heads and RoPE frequencies in fp32",
+ "onnx_inputs": [
+  "input_ids",
+  "attention_mask"
+ ],
+ "onnx_outputs": {
+  "p_correct": "P(correct) per arm",
+  "cost_usd": "predicted USD per query, per arm"
+ },
+ "tokenizer": "tokenizer.json",
+ "max_tokens": 1024,
+ "pooling": "mean over tokens",
+ "pick": "argmax over arms of p_correct - lam * cost_usd",
+ "presets": {
+  "fp32": {
+   "quality": {
+    "lam": 10.0,
+    "heldout_accuracy": 0.88,
+    "heldout_usd_per_1k": 2.804,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.063,
+     "google/gemma-4-31b-it": 0.059,
+     "deepseek/deepseek-v4.1-flash": 0.015,
+     "google/gemini-3.8-flash": 0.863
+    }
+   },
+   "balanced": {
+    "lam": 70.79,
+    "heldout_accuracy": 0.836,
+    "heldout_usd_per_1k": 0.72,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.309,
+     "google/gemma-4-31b-it": 0.299,
+     "deepseek/deepseek-v4.1-flash": 0.138,
+     "google/gemini-3.8-flash": 0.254
+    }
+   },
+   "cheap": {
+    "lam": 200.0,
+    "heldout_accuracy": 0.802,
+    "heldout_usd_per_1k": 0.38,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.563,
+     "google/gemma-4-31b-it": 0.213,
+     "deepseek/deepseek-v4.1-flash": 0.127,
+     "google/gemini-3.8-flash": 0.097
+    }
+   }
+  },
+  "int8": {
+   "quality": {
+    "lam": 10.0,
+    "heldout_accuracy": 0.882,
+    "heldout_usd_per_1k": 2.818,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.057,
+     "google/gemma-4-31b-it": 0.061,
+     "deepseek/deepseek-v4.1-flash": 0.01,
+     "google/gemini-3.8-flash": 0.872
+    }
+   },
+   "balanced": {
+    "lam": 70.79,
+    "heldout_accuracy": 0.84,
+    "heldout_usd_per_1k": 0.725,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.309,
+     "google/gemma-4-31b-it": 0.307,
+     "deepseek/deepseek-v4.1-flash": 0.112,
+     "google/gemini-3.8-flash": 0.272
+    }
+   },
+   "cheap": {
+    "lam": 200.0,
+    "heldout_accuracy": 0.799,
+    "heldout_usd_per_1k": 0.392,
+    "heldout_arm_share": {
+     "deepseek/deepseek-v4-flash": 0.553,
+     "google/gemma-4-31b-it": 0.223,
+     "deepseek/deepseek-v4.1-flash": 0.117,
+     "google/gemini-3.8-flash": 0.107
+    }
+   }
+  }
+ },
+ "openrouter": {
+  "deepseek/deepseek-v4-flash": {
+   "model": "deepseek/deepseek-v4-flash",
+   "extra": {
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "provider": {
+    "order": [
+     "baidu/fp8",
+     "deepinfra/fp8/flex",
+     "streamlake/fp8",
+     "deepinfra/fp8"
+    ],
+    "only": [
+     "baidu/fp8",
+     "deepinfra/fp8/flex",
+     "streamlake/fp8",
+     "deepinfra/fp8"
+    ],
+    "allow_fallbacks": true
+   }
+  },
+  "google/gemma-4-31b-it": {
+   "model": "google/gemma-4-31b-it",
+   "extra": {
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "provider": {
+    "only": [
+     "kt"
+    ],
+    "allow_fallbacks": false
+   }
+  },
+  "deepseek/deepseek-v4.1-flash": {
+   "model": "deepseek/deepseek-v4.1-flash",
+   "extra": {
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "provider": {
+    "order": [
+     "baidu/fp8",
+     "deepinfra/fp8/flex",
+     "deepinfra/fp8"
+    ],
+    "only": [
+     "baidu/fp8",
+     "deepinfra/fp8/flex",
+     "deepinfra/fp8"
+    ],
+    "allow_fallbacks": true
+   }
+  },
+  "google/gemini-3.8-flash": {
+   "model": "google/gemini-3.8-flash",
+   "extra": {
+    "reasoning": {
+     "effort": "minimal"
+    }
+   },
+   "provider": {
+    "only": [
+     "google-ai-studio/flex"
+    ],
+    "allow_fallbacks": false
+   }
+  }
+ }
+}

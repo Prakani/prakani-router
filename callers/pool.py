@@ -50,6 +50,10 @@ POOL = {
                                 "extra": {"reasoning": {"effort": "minimal"}}},  # reasoning can't be disabled
     # hard-set screening (2026-11-24): cheapest endpoint of each, reasoning off where the model allows it
     # same model and endpoint, with a system prompt asking for the final answer only (fewer output tokens)
+    "google/gemini-3.8-flash@low": {"model": "google/gemini-3.8-flash", "provider": "google-ai-studio/flex",
+                                    "extra": {"reasoning": {"effort": "low"}}},  # escalation test (2026-12-03)
+    "google/gemini-3.8-flash@medium": {"model": "google/gemini-3.8-flash", "provider": "google-ai-studio/flex",
+                                       "extra": {"reasoning": {"effort": "medium"}}},  # escalation test (2026-12-03)
     "google/gemini-3.8-flash@concise": {"model": "google/gemini-3.8-flash", "provider": "google-ai-studio/flex",
                                         "extra": {"reasoning": {"effort": "minimal"}}, "system": CONCISE},
     # new on OpenRouter after the pool screen (2026-12-02 smoke screen); reasoning off
@@ -80,6 +84,13 @@ POOL = {
     # not yet in RouterArena's price table: priced from EXTRA_PRICES (OpenRouter list price, what a PR would add)
     "thinkingmachines/inkling-2-mini": {"model": "thinkingmachines/inkling-2-mini",
                                         "provider": ["primeintellect/flex", "primeintellect/fp4"], "extra": OFF},
+    # 2026-12-03 smoke test; reasoning cannot be disabled ("mandatory"), so the base arm uses effort minimal
+    "thinkingmachines/inkling-2-small": {"model": "thinkingmachines/inkling-2-small",
+                                         "provider": ["primeintellect/flex", "primeintellect/fp4"],
+                                         "extra": {"reasoning": {"effort": "minimal"}}},
+    "thinkingmachines/inkling-2-small@low": {"model": "thinkingmachines/inkling-2-small",
+                                             "provider": ["primeintellect/flex", "primeintellect/fp4"],
+                                             "extra": {"reasoning": {"effort": "low"}}},
 }
 
 # models missing from RouterArena's model_cost.json, at the OpenRouter list price (USD per million tokens)
@@ -94,6 +105,7 @@ EXTRA_PRICES = {
     "amazon/ergo-1.0": {"input_token_price_per_million": 1.0, "output_token_price_per_million": 3.0},
     "google/gemini-4-hydrogen": {"input_token_price_per_million": 1.5, "output_token_price_per_million": 7.5},
     "thinkingmachines/inkling-2-mini": {"input_token_price_per_million": 0.075, "output_token_price_per_million": 0.3},
+    "thinkingmachines/inkling-2-small": {"input_token_price_per_million": 0.15, "output_token_price_per_million": 0.5},
 }
 # retired upstream: kept in POOL only so their caches stay readable; never called again or used in a submission
 RETIRED = {"google/gemini-3-flash-preview"}
