@@ -164,7 +164,7 @@ def main():
                 r = json.loads(l)
             except json.JSONDecodeError:
                 continue
-            if r.get("ok") and r["id"] in items:
+            if r.get("ok") and r["id"] in items and "response" in r:  # skip non-answer caches (features, decisions)
                 key = response_key(r["id"], r["response"])
                 if key not in done:
                     todo[key] = (r["id"], r["response"])

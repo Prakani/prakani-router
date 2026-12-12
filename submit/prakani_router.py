@@ -1,20 +1,23 @@
 # SPDX-FileCopyrightText: Copyright contributors to the RouterArena project
 # SPDX-License-Identifier: Apache-2.0
 
-"""Prakani Router 1.1: a decision model answers multiple-choice questions when a second decision model backs it with
-enough confidence; a learned router picks the model for everything else.
+"""Prakani Router 1.2: a decision model answers multiple-choice and fixed-label questions when a second decision
+model backs it with enough confidence; a learned router picks the model for everything else.
 
 For each query:
 1. If the query lists lettered options (lines "A. ...", "B) ...", "(C) ...", "D: ...", "[E] ...", in order from A,
-   at least two), TypeSafe jev-1.14 and Liquid d1.3-ultra are each asked, through OpenRouter's Decisions API, which
-   option is correct: the whole query is the state, the options are the criteria. Their option probabilities are
+   at least two), or else states an explicit fixed answer set ("yes or no", "true or false", "one of: a, b, c";
+   prakani_label_detect.py, new in 1.2), TypeSafe jev-1.14 and Liquid d1.3-ultra are each asked, through
+   OpenRouter's Decisions API, which option is correct: the whole query is the state, the options (or the labels, as
+   the query writes them) are the criteria. Their option probabilities are
    averaged; if the top averaged option is jev's own choice and its averaged probability is >= THRESHOLD, jev answers
-   ("\\boxed{<letter>}") and d1.3-ultra's call is recorded in the row's router_usage. Otherwise both calls are
+   ("\\boxed{<letter>}", or "\\boxed{<label>}") and d1.3-ultra's call is recorded in the row's router_usage. Otherwise both calls are
    recorded in router_usage and step 2 picks the model. (d1.3-ultra reports no output tokens, so it never answers.)
 2. The router (https://github.com/Prakani/prakani-router, weights Prakani-Harness/prakani-router-1.0) predicts, for
    each of deepseek-v4-flash, gemma-4-31b-it, deepseek-v4.1-flash and gemini-3.8-flash, the probability that it
    answers the query correctly (mean of an embeddinggemma-2 ridge and a LoRA fine-tune of vllm-sr/d3-mini) and its
-   cost (embedding ridge), and picks the model maximising P(correct) - 45 * cost. Both router models run locally;
+   cost (embedding ridge), and picks the model maximising P(correct) - 50.1 * cost (1.1: 45; re-chosen on our val
+   split at RouterArena's 2026-12-08 prices). Both router models run locally;
    their calls are recorded in router_usage (google/embeddinggemma-2, vllm-sr/d3-mini) by prakani-router's
    submit/router_usage.py, priced by the local-model rule.
 
@@ -23,7 +26,8 @@ keyed by the query's SHA-1. Every choice (decision models, THRESHOLD, cost weigh
 on a validation split of our own data (public benchmarks, RouterArena-overlapping prompts removed); no RouterArena
 data was used to train or tune.
 
-Detection reads only the query's own option list, never the instruction text a harness adds.
+Lettered detection reads only the query's own option list. Label detection reads only an explicit answer set in the
+last part of the query; its patterns were written from ordinary English and checked on our own items only.
 Decisions are cached per model (JSONL, keyed by the query's SHA-1) so a re-run never calls a model twice for the same
 query; prakani-router's submit/jev_rows.py turns the caches into answers and router_usage.
 """
@@ -38,6 +42,11 @@ import time
 import httpx
 
 from router_inference.router.base_router import BaseRouter
+
+try:
+    from router_inference.router.prakani_label_detect import detect as detect_labels
+except ImportError:  # running inside the prakani-router repo (submit/label_detect.py)
+    from label_detect import detect as detect_labels
 
 JEV = "typesafe/jev-1.14"
 D13 = "liquid/d1.3-ultra"
@@ -88,6 +97,15 @@ def parse_options(query: str):
     return runs[-1] if runs else None
 
 
+def step1_options(query: str):
+    """(criteria, is_label_set): the query's lettered options, else its explicit label set, else (None, False)."""
+    options = parse_options(query)
+    if options is not None:
+        return options, False
+    found = detect_labels(query)
+    return ({x: x for x in found}, True) if found else (None, False)
+
+
 def query_key(query: str) -> str:
     return hashlib.sha1(query.encode()).hexdigest()
 
@@ -116,7 +134,7 @@ class PrakaniRouter(BaseRouter):
                            f"and copy its output to {DECISIONS}")
         return self._arm[key]
 
-    def _decide(self, model: str, query: str, options: dict) -> dict:
+    def _decide(self, model: str, query: str, options: dict, labels: bool = False) -> dict:
         key = query_key(query)
         if key in self._cache[model]:
             return self._cache[model][key]
@@ -125,7 +143,8 @@ class PrakaniRouter(BaseRouter):
                 headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
                          "X-OpenRouter-Title": "prakani-router"}, timeout=120)
         body = {"model": model, "state": query, "questions": {"answer": {
-            "type": "choice", "instructions": "Which option correctly answers the question?",
+            "type": "choice",
+            "instructions": "Which answer is correct?" if labels else "Which option correctly answers the question?",
             "criteria": {k: v[:2000] for k, v in options.items()}}}}
         err = None
         for attempt in range(4):
@@ -153,9 +172,9 @@ class PrakaniRouter(BaseRouter):
         return row
 
     def _get_prediction(self, query: str) -> str:
-        options = parse_options(query)
+        options, labels = step1_options(query)
         if options is not None:
-            ds = {m: self._decide(m, query, options) for m in DECIDERS}
+            ds = {m: self._decide(m, query, options, labels) for m in DECIDERS}
             if all(d.get("choice") in options for d in ds.values()):
                 mean = {o: sum(d["probabilities"].get(o, 0.0) for d in ds.values()) / len(ds) for o in options}
                 best = max(mean, key=mean.get)
@@ -165,7 +184,7 @@ class PrakaniRouter(BaseRouter):
 
 
 def prefetch(split: str, workers: int = 16, max_usd: float = 1.0) -> None:
-    """Call both decision models for every multiple-choice query of a split in parallel, filling the decision caches,
+    """Call both decision models for every multiple-choice or fixed-label query of a split in parallel, filling the decision caches,
     so that generate_prediction_file.py (one query at a time) only reads them. Same calls as _get_prediction."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -173,7 +192,7 @@ def prefetch(split: str, workers: int = 16, max_usd: float = 1.0) -> None:
 
     router = PrakaniRouter("prakani-router")
     queries = [e.get("prompt_formatted") or e.get("prompt") for e in load_dataset(split)]
-    todo = [(m, q, o) for q in dict.fromkeys(queries) for o in [parse_options(q)] if o for m in DECIDERS
+    todo = [(m, q, o, lab) for q in dict.fromkeys(queries) for o, lab in [step1_options(q)] if o for m in DECIDERS
             if query_key(q) not in router._cache[m]]
     print(f"{split}: {len(queries)} queries, {len(todo)} decision calls to make", flush=True)
     spent, failed = [0.0], [0]

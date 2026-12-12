@@ -52,7 +52,9 @@ def main():
             path = f"{a.out}/{model.replace('/', '_')}.jsonl"
             have = set()
             if os.path.exists(path):
-                have = {json.loads(l)["global_index"] for l in open(path)}  # one row per query, failed included
+                # queries already answered; a failed row (e.g. an earlier version's optimality row for a query that
+                # had no options then) does not block a real answer now
+                have = {r["global_index"] for r in map(json.loads, open(path)) if r.get("success")}
             n = bad = 0
             with open(path, "a") as fh:
                 for p in preds:

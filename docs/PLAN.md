@@ -75,3 +75,19 @@ which arms' settings to declare in the PR config.
 Recipe: gold labels from our own runs,
 LoRA through d3's own inference, weight soups, contamination audit, thresholds on held-out data,
 resumable jobs and append-only caches.
+
+## Plan: Prakani Router 1.2 / 1.3 (2026-12-11, approved by the user: "lets do all")
+
+Goal: a clear #1 on RouterArena at the 2026-12-08 prices (now: 1.1 77.69, #3; DT-Router 78.30, Liner v2 77.92).
+Rules above unchanged: every choice on our val split, held-out reported, every run declared in experiments.md.
+
+| phase | what | cap | gate |
+|---|---|---|---|
+| A | 1.2 = 1.1 + step 1 on detected fixed-label queries (`submit/label_detect.py`) + cost weight 50.1; RouterArena full + robustness at the 12-08 prices, in a separate worktree at upstream 59dc9c7 | $0.50 | checkpoint only: nothing is tuned on its result |
+| B1 | mid-tier 12-08 models (gemini-3.1-flash-lite, gpt-5-mini, qwen3-coder-next, deepseek-v4-pro) on the 230 phase-1 items + 95 held-out LiveCodeBench items | $1.50 (B1 + B2) | phase 1's: oracle gain >= 0.5 at lam 50 and val acc >= 0.75 |
+| B2 | pplx-decider-v1.3, one multi-question call per item (task, difficulty, reasoning need) as step-2 features or a d3-mini replacement | (in B) | >= +0.3 held-out S, val agreeing |
+| C | fine-tuned embeddinggemma-2 single-pass router in place of d3-mini (saves $0.078/1K) | $0 (local GPU) | >= +0.3 held-out S, val agreeing |
+| D | label the 594 LiveCodeBench items on the final arms and the train items for any arm that passed B1 (or a fully trained gemma@think), retrain d3-mini, one final RouterArena run as 1.3 | ~$6 | val choice, held-out confirmation, then one RouterArena run |
+
+Lesson carried in: a new arm scored by val-fitted ridges is always over-routed (inkling, gemma@think, ling), so an arm
+that passes B1 is judged only after train labels and a retrained router (D).

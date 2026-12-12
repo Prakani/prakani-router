@@ -28,12 +28,16 @@ def main():
     ap.add_argument("--items", default="data/items_all.jsonl")
     ap.add_argument("--routerarena", default="/routerarena")
     ap.add_argument("--max-tokens", type=int, default=1536)
+    ap.add_argument("--data", default=ROUTER_DATA)
+    ap.add_argument("--d3", nargs="+", default=list(D3), help="which d3 models to count")
+    ap.add_argument("--task", help="only our items of this task (e.g. code), and no RouterArena queries")
     a = ap.parse_args()
     items = {json.loads(l)["id"]: json.loads(l) for l in open(a.items)}
-    rows = [json.loads(l) for l in open(ROUTER_DATA)]
+    rows = [json.loads(l) for l in open(a.data)]
     arms = list(rows[0]["scores"])
-    texts = {r["id"]: query_text(items[r["id"]]) for r in rows if r["part"] in ("val", "heldout")}
-    for split, f in RA.items():
+    texts = {r["id"]: query_text(items[r["id"]]) for r in rows
+             if r["part"] in ("val", "heldout") and (a.task is None or r["task"] == a.task)}
+    for split, f in ({} if a.task else RA).items():
         for e in json.load(open(f"{a.routerarena}/dataset/{f}")):
             q = e.get("prompt_formatted") or e.get("prompt")
             if q:
@@ -51,7 +55,7 @@ def main():
 
     os.environ["D3_FAST"] = "0"
     qs = arm_questions(arms)
-    for name, base in D3.items():
+    for name, base in ((n, D3[n]) for n in a.d3):
         for mod in [x for x in sys.modules if x.startswith(("d3_", "modeling_d3", "pipeline_d3"))]:
             del sys.modules[mod]
         sys.path[:] = [p for p in sys.path if not p.startswith("/models/d3-")]

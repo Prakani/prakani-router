@@ -1,10 +1,13 @@
 # Prakani Router
 
-**Prakani Router 1.1** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
+**Prakani Router 1.2** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
 picks which model of a fixed pool answers, trading accuracy against cost.
 
-Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0) (unchanged in
-1.1, which changes only the multiple-choice step).
+Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0) (the d3-mini
+adapter, unchanged since 1.0; 1.2's cost ridges are re-fitted by `submit/route_arena.py` from our training data).
+1.2 is optimized for RouterArena's 2026-12-08 price table: the cost estimates and the cost weight were re-fitted at
+the new prices, and step 1 also takes fixed-label questions. Submission:
+[RouterArena #309](https://github.com/RouteWorks/RouterArena/pull/309).
 Leaderboard: [RouterArena](https://github.com/RouteWorks/RouterArena).
 
 ## Result
@@ -13,12 +16,16 @@ RouterArena `full` (8,400 queries), RouterArena's own evaluator, every routing c
 
 | version | accuracy | cost per 1K queries | RouterArena score | robustness |
 |---|---|---|---|---|
-| **1.1** (local evaluator) | 81.39% | $0.649 (answers $0.551, router calls $0.099) | **77.69** | 81.19 |
+| **1.2** (local evaluator, 2026-12-08 prices) | 81.40% | $0.617 (answers $0.520, router calls $0.097) | **77.80** | 79.29 |
+| 1.1 at 2026-12-08 prices | 81.39% | $0.650 | 77.68 | 81.19 |
+| 1.1 (local evaluator, 2026-11-16 prices) | 81.39% | $0.649 (answers $0.551, router calls $0.099) | 77.69 | 81.19 |
 | 1.0 (official evaluation) | 81.27% | $0.737 (answers $0.631, router calls $0.106) | 77.36 | 76.19 |
 
 ## How it routes
 
-1. **Multiple choice first.** If the query lists lettered options, two decision models, typesafe/jev-1.14 and
+1. **Multiple choice first.** If the query lists lettered options, or states an explicit fixed answer set ("yes or
+   no", "true or false", "one of: a, b, c"; `submit/label_detect.py`, new in 1.2, the labels spelled as the query
+   writes them), two decision models, typesafe/jev-1.14 and
    liquid/d1.3-ultra, are asked through OpenRouter's Decisions API which option is right (the query is the state, the
    options the criteria), and their option probabilities are averaged. If the top averaged option is jev's own choice
    with probability at least 0.60, jev's choice is the answer. Otherwise step 2 picks the model. Every decision call
@@ -31,7 +38,8 @@ RouterArena `full` (8,400 queries), RouterArena's own evaluator, every routing c
    - ridge regressions on [embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2) query embeddings.
 
    A second set of ridges predicts each model's cost. The router picks the model with the highest
-   P(correct) − 45 × predicted cost.
+   P(correct) − 50.1 × predicted cost (1.2: cost ridges re-fitted and the weight re-chosen on our validation split at
+   the 2026-12-08 prices; 1.1 used 45).
 
 Pool: deepseek/deepseek-v4-flash, google/gemma-4-31b-it, deepseek/deepseek-v4.1-flash, google/gemini-3.8-flash (and
 jev-1.14 for confident multiple choice, with d1.3-ultra as a second vote). Answering settings: reasoning off for the DeepSeek and Gemma models;

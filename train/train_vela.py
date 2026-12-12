@@ -8,6 +8,7 @@ loss is kept; predictions for every item go to <out>/preds.jsonl ({"id", "p": {a
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -62,6 +63,17 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("train")
 
 
+class STEncoder(nn.Module):
+    """A sentence-transformers model (e.g. embeddinggemma-2) as the encoder: pooled, normalised embedding."""
+
+    def __init__(self, st):
+        super().__init__()
+        self.st = st
+
+    def forward(self, ids, mask):
+        return self.st({"input_ids": ids, "attention_mask": mask})["sentence_embedding"]
+
+
 class Router(nn.Module):
     def __init__(self, encoder, n_arms, hidden=768):
         super().__init__()
@@ -70,6 +82,9 @@ class Router(nn.Module):
         self.cost = nn.Linear(hidden, n_arms)
 
     def forward(self, ids, mask):
+        if isinstance(self.encoder, STEncoder):  # sentence-transformers model: its own pooled embedding
+            v = self.encoder(ids, mask).float()
+            return self.score(v), self.cost(v)
         h = self.encoder(input_ids=ids, attention_mask=mask).last_hidden_state.float()
         m = mask.unsqueeze(-1).float()
         v = (h * m).sum(1) / m.sum(1)
@@ -92,15 +107,30 @@ def main():
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--aug", action="store_true", help="a fresh random rendering of each training item per step")
     ap.add_argument("--freeze-layers", type=int, default=0, help="freeze the embeddings and the lowest N layers")
+    ap.add_argument("--st", action="store_true", help="--base is a sentence-transformers model (embeddinggemma-2)")
+    ap.add_argument("--st-prompt", default="Classification", help="the model's prompt name, as at inference")
+    ap.add_argument("--save-every", type=int, default=200, help="write a resumable last.pt every N steps")
+    ap.add_argument("--resume", action="store_true", help="continue from <out>/last.pt if it exists")
     a = ap.parse_args()
     torch.manual_seed(a.seed)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    sys.path.insert(0, a.base)
-    from vela3_encoder import DecisionEncoder
+    if a.st:
+        from sentence_transformers import SentenceTransformer
+        st = SentenceTransformer(a.base, device="cuda")
+        prefix = st.prompts.get(a.st_prompt, "")
+        hidden = st.get_sentence_embedding_dimension()
 
-    de = DecisionEncoder.load(a.base, device="cuda")
-    tok = de.tok
+        def tok(text, truncation=True, max_length=None):
+            return st.tokenizer(prefix + text, truncation=truncation, max_length=max_length)
+
+        encoder = STEncoder(st)
+    else:
+        sys.path.insert(0, a.base)
+        from vela3_encoder import DecisionEncoder
+
+        de = DecisionEncoder.load(a.base, device="cuda")
+        tok, encoder, hidden = de.tok, de.encoder, 768
     rows = [json.loads(l) for l in open(a.data)]
     items = {json.loads(l)["id"]: json.loads(l) for l in open(a.items)}
     arms = list(rows[0]["scores"])
@@ -110,7 +140,7 @@ def main():
     part = np.array([r["part"] for r in rows])
     idx = {p: np.where(part == p)[0] for p in ("train", "val", "heldout")}
     lc_mu, lc_sd = LC[idx["train"]].mean(0), LC[idx["train"]].std(0)
-    model = Router(de.encoder, len(arms)).cuda()
+    model = Router(encoder, len(arms), hidden).cuda()
     model.cost.bias.data = lc_mu.cuda().clone()
     if a.freeze_layers:
         enc_m = model.encoder
@@ -119,7 +149,8 @@ def main():
                 p_.requires_grad_(False)
         log.info(f"frozen: embeddings + layers 0..{a.freeze_layers - 1}; trainable "
                  f"{sum(p_.numel() for p_ in model.parameters() if p_.requires_grad) / 1e6:.1f}M")
-    del de
+    if not a.st:
+        del de
 
     def batch(ix, toks=None):
         toks = toks or [enc[i] for i in ix]
@@ -169,6 +200,25 @@ def main():
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, s / 50) * max(0.0, 1 - s / steps))
     rng = np.random.default_rng(a.seed)
     best, best_state, t0, step = (float("inf"), None), None, time.time(), 0
+
+    def save_atomic(obj, path):  # a crash or a full disk mid-write never leaves a truncated checkpoint behind
+        tmp = path.with_suffix(".tmp")
+        torch.save(obj, tmp)
+        os.replace(tmp, path)
+
+    def save_last():
+        save_atomic({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "step": step,
+                     "best": best, "rng": rng.bit_generator.state, "aug_rng": aug_rng.bit_generator.state},
+                    out / "last.pt")
+
+    if a.resume and (out / "last.pt").exists():
+        ck = torch.load(out / "last.pt", map_location="cuda", weights_only=False)
+        model.load_state_dict(ck["model"]), opt.load_state_dict(ck["opt"]), sched.load_state_dict(ck["sched"])
+        step, best = ck["step"], tuple(ck["best"])
+        rng.bit_generator.state, aug_rng.bit_generator.state = ck["rng"], ck["aug_rng"]
+        if (out / "best.pt").exists():
+            best_state = torch.load(out / "best.pt", map_location="cpu")
+        log.info(f"resumed from step {step} (best {best[0]:.4f} at {best[1]})")
     log.info(f"train {len(idx['train'])}, val {len(idx['val'])}, held-out {len(idx['heldout'])}; arms {arms}; {steps} steps")
     while step < steps:
         perm = rng.permutation(idx["train"])
@@ -186,11 +236,13 @@ def main():
                 if vs < best[0]:
                     best = (vs, step)
                     best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                    save_atomic(best_state, out / "best.pt")
                 log.info(f"step {step}/{steps} val score-loss {vs:.4f} cost-mse {vc:.3f} (best {best[0]:.4f} at {best[1]})")
+            if step % a.save_every == 0:
+                save_last()
             if step >= steps:
                 break
     model.load_state_dict(best_state)
-    torch.save(best_state, out / "best.pt")
     ix, zs, zc = run(np.arange(len(rows)))
     P, C = torch.sigmoid(zs).cpu().numpy(), np.exp(zc.cpu().numpy())
     with open(out / "preds.jsonl", "w") as fh:

@@ -81,6 +81,36 @@ POOL = {
                                 "extra": {"reasoning": {"effort": "low"}}},
     "google/gemini-4-hydrogen": {"model": "google/gemini-4-hydrogen", "provider": "google-ai-studio/flex",
                                  "extra": {"reasoning": {"effort": "minimal"}}},
+    "google/gemini-4-neon": {"model": "google/gemini-4-neon", "provider": "google-ai-studio/flex",
+                             "extra": {"reasoning": {"effort": "minimal"}}},  # hard-item smoke (2026-12-04)
+    # 1.2 phase 1 (2026-12-10): v4.1-1017 and nemotron-3.5 are new in RouterArena's 2026-12-08 table;
+    # ling-3.0-flash was already priced on 2026-11-16. Reasoning off where allowed
+    "deepseek/deepseek-v4.1-flash-1017": {"model": "deepseek/deepseek-v4.1-flash-1017",
+                                          "provider": ["deepinfra/fp8/flex", "baidu/fp8", "deepinfra/fp8"], "extra": OFF},
+    "nvidia/nemotron-3.5-lightning": {"model": "nvidia/nemotron-3.5-lightning", "provider": "deepinfra/bf16", "extra": OFF},
+    "inclusionai/ling-3.0-flash": {"model": "inclusionai/ling-3.0-flash", "provider": "antdigital/fp8", "extra": OFF},
+    # 1.2 cheap reasoning arms (2026-12-11 smoke); priced at the base model's RouterArena price
+    "deepseek/deepseek-v4-flash@high": {"model": "deepseek/deepseek-v4-flash", "provider": DS_V4,
+                                        "extra": {"reasoning": {"effort": "high"}}},
+    "deepseek/deepseek-v4.1-flash-1017@high": {"model": "deepseek/deepseek-v4.1-flash-1017",
+                                               "provider": ["deepinfra/fp8/flex", "baidu/fp8", "deepinfra/fp8"],
+                                               "extra": {"reasoning": {"effort": "high"}}},
+    "google/gemma-4-31b-it@think": {"model": "google/gemma-4-31b-it", "provider": "kt",
+                                    "extra": {"reasoning": {"enabled": True}}},
+    # 1.3 phase B1 (2026-12-11): mid-tier models priced in the 2026-12-08 table; cheapest endpoints, reasoning off or
+    # lowest where it cannot be disabled
+    "google/gemini-3.1-flash-lite": {"model": "google/gemini-3.1-flash-lite", "provider": "google-ai-studio/flex",
+                                     "extra": OFF},
+    "openai/gpt-5-mini": {"model": "openai/gpt-5-mini", "provider": "azure",
+                          "extra": {"reasoning": {"effort": "minimal"}}},
+    "deepseek/deepseek-v4-pro": {"model": "deepseek/deepseek-v4-pro",
+                                 "provider": ["baidu/fp8", "streamlake/fp8", "deepinfra/fp8"], "extra": OFF},
+    "qwen/qwen3-coder-next": {"model": "qwen/qwen3-coder-next", "provider": "parasail/bf16", "extra": {}},
+    # frontier smoke (2026-12-12): the strongest models in the 2026-12-08 table, for hard queries only
+    "anthropic/claude-sonnet-5.5": {"model": "anthropic/claude-sonnet-5.5", "provider": "anthropic",
+                                    "extra": {"reasoning": {"effort": "minimal"}}},  # reasoning is mandatory
+    "openai/gpt-6.1-sol": {"model": "openai/gpt-6.1-sol", "provider": "openai",
+                           "extra": {"reasoning": {"effort": "minimal"}}},
     # not yet in RouterArena's price table: priced from EXTRA_PRICES (OpenRouter list price, what a PR would add)
     "thinkingmachines/inkling-2-mini": {"model": "thinkingmachines/inkling-2-mini",
                                         "provider": ["primeintellect/flex", "primeintellect/fp4"], "extra": OFF},
@@ -104,6 +134,7 @@ EXTRA_PRICES = {
     "stepfun/step-5": {"input_token_price_per_million": 1.0, "output_token_price_per_million": 2.7},
     "amazon/ergo-1.0": {"input_token_price_per_million": 1.0, "output_token_price_per_million": 3.0},
     "google/gemini-4-hydrogen": {"input_token_price_per_million": 1.5, "output_token_price_per_million": 7.5},
+    "google/gemini-4-neon": {"input_token_price_per_million": 3.0, "output_token_price_per_million": 15.0},
     "thinkingmachines/inkling-2-mini": {"input_token_price_per_million": 0.075, "output_token_price_per_million": 0.3},
     "thinkingmachines/inkling-2-small": {"input_token_price_per_million": 0.15, "output_token_price_per_million": 0.5},
 }

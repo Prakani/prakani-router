@@ -781,3 +781,524 @@ slower than fp32 on AVX2. Shipped: fp32 (exact) + dyn U8S8 per-channel 7-bit, ch
 0.836 / $0.72). `eval/lite_bench.py` (200 held-out queries): fp32 175 / 106 / 69 ms at 1 / 2 / 4 threads, ~870 MB;
 int8 108 / 61 / 46 ms, ~355 MB. Package gains `infer_fp32.py` / `infer_int8.py` (standalone CLI, JSON out);
 smoke-tested in a clean python:3.11-slim.
+
+## 2026-12-04: gemini-4-hydrogen as a hard-item arm, smoke (approved, cap $3; spent $0.91)
+
+Question: can a stronger arm for the hardest ~20% lift accuracy toward 0.90 (held-out: gemini-3.8-flash alone 0.880,
+oracle over the 4 arms 0.927)? Rule set before running: label it fully only if it clearly beats gemini-3.8-flash on
+hard items. gemini-4-hydrogen (google-ai-studio/flex, effort minimal, priced $1.5 in / $7.5 out per M) on the 230
+inkling smoke items (`runs/inkling2s_smoke_ids.txt`: 30 hard train items + 200 val). 230 ok, none cut. Log:
+`runs/hydrogen_smoke.log`.
+
+| items | v4-flash | gemma-4-31b | v4.1-flash | gemini-3.8-flash | gemini-4-hydrogen |
+|---|---|---|---|---|---|
+| 30 hard: acc / $ per 1K | 0.633 / 0.19 | 0.700 / 0.54 | 0.667 / 1.40 | 0.833 / 5.83 | 0.767 / 13.15 |
+| 200 val: acc / $ per 1K | 0.753 / 0.08 | 0.759 / 0.23 | 0.773 / 0.48 | 0.869 / 2.33 | 0.859 / 7.10 |
+
+Hydrogen is right on 0 of gemini's 5 hard misses and 4 of its 27 val misses; the 4-arm oracle moves 0.900 -> 0.900
+(hard) and 0.919 -> 0.924 (val). The earlier 21-item hard smoke (0.857 vs 0.762) did not hold up. Decision:
+negative; hydrogen is not labelled further.
+
+## 2026-12-10: 1.2 phase 0, 1.1 at RouterArena's 2026-12-08 prices (local only, no spend)
+
+RouterArena re-prices every router on OpenRouter's 2026-12-08 table (#304; ranking PR #305, where 1.1 is #3 at 77.68).
+Our stored arm costs are the 2026-11-16 table (recomputed from tokens: exact). New table: v4-flash +17%, v4.1-flash
++21%, gemma +1%, gemini-3.8 unchanged; decision-model and local router prices unchanged. `eval/reprice_check.py`,
+output `runs/reprice_check_1208.txt` (held-out 732):
+
+| 1.1 (jev~~d1.3 step, emb + d3-mini) | val S | held-out acc | $/1K | held-out S |
+|---|---|---|---|---|
+| released (t 0.60, lam 45), old prices | 81.39 | 0.862 | 1.104 | 80.52 |
+| released (t 0.60, lam 45), new prices | 81.23 | 0.862 | 1.123 | 80.48 |
+| t, lam chosen on val, new prices (t 0.60, lam 50.1) | 81.36 | 0.861 | 0.971 | 80.70 |
+
+The new prices move ~4% of picks from v4.1 to gemma and change S by -0.04 (fixed) / -0.01 (re-chosen). The val-chosen
+lam is 50, not the released 45 (+0.2 held-out): taken into 1.2. Gemini is still ~92% of RouterArena spend.
+
+## 2026-12-10: 1.2 phase 1, cheap arms newly priced by RouterArena, smoke (declared before calls; approved, cap $1.50)
+
+Question: is there an arm that can take part of gemini-3.8's share (37% of RouterArena queries, ~92% of spend) or
+v4.1's, at a fraction of the cost? Candidates are models newly priced in RouterArena's 2026-12-08 table (or, hy4-flash,
+smoke-screened on 41 items on 2026-12-02), chosen from the table, not from other submissions; some appear in other
+teams' pools, which does not enter any decision here: each is judged only on our items. RouterArena prices (USD/M
+in/out): deepseek/deepseek-v4.1-flash-1017 0.15/0.60 (fp8 endpoints as our v4.1 arm), nvidia/nemotron-3.5-lightning
+0.06/0.20 (deepinfra/bf16), inclusionai/ling-3.0-flash 0.021/0.063 (antdigital/fp8), tencent/hy4-flash 0.07/0.281
+(tencent/fp8); reasoning off where allowed. Items: the 230 inkling smoke items (`runs/inkling2s_smoke_ids.txt`, 30
+hard train + 200 val), where the 4 arms are labelled. Dropped before running: gemini-3.8@low (tested 2026-12-03,
+identical to minimal on 30 hard items) and sionic-ai/jev-omni (priced in RouterArena as a team's self-hosted model;
+not on OpenRouter).
+Rule, set before running: a candidate goes to a staged check (val + held-out labelling, ridges, as inkling-2-small)
+only if, on the 200 val items, adding it to the 4 arms raises the cost-aware oracle S at lam 50 by >= 0.5, and its
+own val accuracy is >= 0.75.
+
+Correction (2026-12-11, after the run): diffing the two price tables shows ling-3.0-flash was already priced on
+2026-11-16; only v4.1-1017, nemotron-3.5-lightning and hy4-flash are new on 2026-12-08. No result changes.
+
+Smoke result (`eval/arm_smoke.py`, `runs/phase1_smoke.txt`, log `runs/phase1_smoke.log`; 230/230 ok for each; actual
+spend $0.13). Every arm priced at the 2026-12-08 table:
+
+| arm | 30 hard: acc / $ per 1K | 200 val: acc / $ per 1K | oracle S at lam 50, + this arm (4 arms: 86.63) |
+|---|---|---|---|
+| v4-flash | 0.633 / 0.22 | 0.753 / 0.10 | |
+| gemma-4-31b | 0.700 / 0.54 | 0.759 / 0.23 | |
+| v4.1-flash | 0.667 / 1.72 | 0.773 / 0.59 | |
+| gemini-3.8-flash | 0.833 / 5.83 | 0.869 / 2.33 | |
+| v4.1-flash-1017 | 0.667 / 0.91 | 0.764 / 0.36 | 87.00 (+0.37), picked 4% |
+| nemotron-3.5-lightning | 0.367 / 0.52 | 0.649 / 0.12 | 86.70 (+0.07) |
+| ling-3.0-flash | 0.467 / 0.19 | 0.724 / 0.06 | 87.44 (+0.81), picked 74% |
+| hy4-flash | 0.567 / 0.40 | 0.733 / 0.12 | 86.92 (+0.29) |
+
+Decision by the declared rule: none goes on. ling-3.0-flash has the largest oracle gain but fails the accuracy gate
+(0.724 < 0.75); v4.1-1017 passes accuracy but not the gain (+0.37). (Oracle gains overstate what a router realises:
+inkling-2-small's +0.57 became -0.9 held-out.)
+
+Observation: v4.1-flash-1017 agrees with v4.1-flash on 90.9% of the 230 items (164 both right, 11 only v4.1, 9 only
+1017), the same as v4-flash's run-to-run agreement (89.8%, 500 items), with similar output length (median 134 vs 145
+tokens): it behaves as the same model at a lower RouterArena price (DeepSeek's own 0.15/0.60 vs the host median
+0.2425/1.035 for v4.1). Follow-up, declared now (no spend): swap, not add. 1.1's router with the v4.1 arm billed at
+1017's price (its labelled tokens, d3's v4.1 predictions unchanged), t and lam chosen on val, held-out reported
+(`eval/reprice_check.py --price-as`). Taken into 1.2 if val S rises; the held-out number is reported either way.
+
+Swap result (`runs/reprice_check_1017.txt`; 2026-12-08 prices, v4.1 billed at 1017's price):
+
+| 1.1 with the v4.1 arm at 1017's price | val S | held-out acc | $/1K | held-out S |
+|---|---|---|---|---|
+| t 0.60, lam 45 | 81.41 (v4.1 price: 81.23) | 0.858 | 1.091 | 80.22 (80.48) |
+| t, lam chosen on val (t 0.60, lam 70.8) | 81.49 (v4.1 price: 81.36) | 0.849 | 0.751 | 80.25 (80.70) |
+
+Val rises by +0.13 / +0.18, so the declared rule ("taken if val S rises") is met, but held-out falls by 0.45 / 0.26:
+the cheaper v4.1 draws picks from gemma and gemini (v4.1 share 16% -> 24-28%), and on held-out those picks lose more
+accuracy than they save. The rule set no margin; the val gain is smaller than the val/held-out gaps seen before (d1.3
+alone: +0.4 val, -0.3 held-out, rejected). Decision: pending the user.
+
+## 2026-12-11: 1.2 accuracy, agreement cascade (declared before running; local only, no spend)
+
+Cost-weight sweep first (1.1 at 2026-12-08 prices, t 0.60): accuracy can be bought with the current arms but S falls.
+Held-out: lam 0 acc 0.885 / $2.82 / S 79.64; lam 50 acc 0.861 / $0.97 / S 80.70; jev + gemini on everything else
+0.883 / $2.76 / S 79.51; oracle 0.928. Accuracy only helps if it comes without gemini's cost.
+
+Question: is agreement between cheap arms' answers a better "send to gemini" signal than the question-only router?
+All four arms are labelled on val and held-out, so this is simulated from existing answers (`extracted`). After step 1
+(unchanged), two cheap arms (v4-flash and gemma; also v4-flash and v4.1) both answer. If their normalised extracted
+answers match, return one of them; otherwise return gemini-3.8's answer. Paid: both cheap arms always, gemini on
+disagreement, no emb/d3 router call. Variants: (a) pure agreement cascade; (b) the 1.1 router, but a pick of a cheap
+arm escalates to gemini when the pair disagrees. Translation (graded continuously, free text) never counts as
+agreeing. Chosen on val S, held-out reported. Rule: take it into 1.2 only if held-out S beats 1.1 at lam 50 (80.70)
+by >= 0.3 with val agreeing. `eval/agree_cascade.py`, `runs/agree_cascade.txt`.
+
+Result (a), (b) (`runs/agree_cascade.txt`): both fail. Held-out S: (a) 78.21-79.53, gemini on 33-38%; (b) 79.81 /
+80.36 vs 80.70. The signal is real (v4-flash + gemma agree on 62% of non-step-1 held-out items, 0.906 correct when
+they do; on disagreements gemini 0.691 vs v4-flash 0.281) but escalating every disagreement costs too much.
+Added before running (c): the reverse. The 1.1 router picks (lam chosen on val); when it picks gemini (or, variant
+c2, gemini or v4.1), v4-flash and gemma answer first and their agreed answer is returned, otherwise the pick's. Paid:
+router, both cheap arms on those items, the pick only on disagreement. Same rule (>= +0.3 held-out over 80.70).
+
+Result (c): fails. lam 50.1 chosen on val for both variants; held-out acc 0.851 / $0.93 / S 80.04 (the pair answers
+19% of items, or 29% with v4.1 included) vs 80.70. Agreement is right 0.906 of the time, but the router's gemini picks
+are the items where gemini is worth its price, so replacing them costs 1 point of accuracy for ~$0.05 of savings.
+(The last column of runs/agree_cascade.txt reads "to gemini" for every variant; for (c) it is the pair's share.)
+Decision: no agreement cascade in 1.2.
+
+## 2026-12-11: external review (gemini-review.md), free checks (declared before running; local only, no spend)
+
+Two proposals from the review can be checked on our own data without calls (1.1 at 2026-12-08 prices, t and lam
+chosen on val, held-out reported; baseline 1.1 re-chosen = held-out 80.70):
+- R1, step 1 on label items too (yes/no, true/false and other fixed-label items; decisions already cached for them):
+  the same jev~~d1.3 rule, threshold re-chosen on val. Variant: bison-1 as the third voter.
+- R2, cost bias: the cost ridges predict log cost, so exp() gives a geometric mean that underestimates the mean.
+  Report predicted vs actual mean cost per arm on held-out; fix by a per-arm factor (train mean actual / train mean
+  predicted) and re-choose lam on val.
+Rule: a change goes into 1.2 if held-out S rises by >= 0.3 with val agreeing; both together reported as well.
+`eval/review_checks.py`, `runs/review_checks.txt`.
+
+Result (`runs/review_checks.txt`):
+
+| variant | val S | held-out acc | $/1K | held-out S | step 1 answers |
+|---|---|---|---|---|---|
+| 1.1 (step 1 on mcq), lam 50.1 | 81.36 | 0.8607 | 0.971 | 80.70 | 32% |
+| + bison-1 voter | 81.05 | 0.8607 | 0.982 | 80.67 | 32% |
+| **R1: step 1 on mcq + label** | **81.62** | 0.8648 | 0.904 | **81.19** | 47% |
+| R1 + bison-1 voter | 81.29 | 0.8635 | 0.922 | 81.03 | 47% |
+| R2 alone (cost factors), lam 56.2 | 81.33 | 0.8539 | 0.752 | 80.69 | 32% |
+| R1 + R2, lam 56.2 | 81.59 | 0.8607 | 0.696 | 81.41 | 47% |
+
+R1 meets the rule (+0.26 val, +0.49 held-out): label items answered by jev~~d1.3 are both more accurate and cheaper
+than routing them. R2: the log-ridge underestimate is real (predicted / actual mean cost 0.79-0.83 on every arm) but
+nearly uniform (train factors 1.20-1.27), so the cost weight absorbs it; alone it changes nothing (-0.03 val), and with
+R1 val prefers R1 without it (81.62 vs 81.59), so R2 is not taken even though its held-out is higher. bison-1 as a
+voter loses on both splits.
+Open before R1 can ship: RouterArena queries carry no task tag, so the submission needs a generic detector for
+fixed-label queries (explicit yes/no, true/false or listed labels), built and checked on our own items only, with
+anything ambiguous falling back to the router. Its precision/recall on our items decides whether the simulated gain
+survives.
+
+## 2026-12-11: 1.2, label-question detector and cheap reasoning arms (declared before running; approved, cap $1.50)
+
+(1) R1 needs a detector for fixed-label queries that works on query text alone (RouterArena gives no task tag). Built
+and checked only on our items: a rule-based parser of explicit answer sets (yes/no[/maybe], true/false, "answer with
+one of: ...", listed labels) that returns the option list for the decision API, or nothing. Measured on our val and
+held-out items: precision (detected items that are really fixed-label with the parsed set matching the gold label
+set) and recall on label items; then R1 is re-simulated using the detector instead of the task tag (val chooses t and
+lam, held-out reported). Ships in 1.2 only if the detector-based R1 still meets the rule (>= +0.3 held-out over
+80.70, val agreeing). Nothing about RouterArena queries is used to write or tune the rules.
+(2) Cheap reasoning arms, smoke on the 230 phase-1 items (30 hard train + 200 val), as phase 1: deepseek-v4-flash@high
+($0.11/$0.23, priced in the 12-08 table), gemma-4-31b-it with reasoning on (gemma-4-31b-it's price), deepseek-reasoner
+($0.28/$0.42). Gate as phase 1: cost-aware oracle gain >= 0.5 at lam 50 and val accuracy >= 0.75, then a staged
+check on val/held-out (separate approval). Cap $1.50 actual across the three; stop if the 20-item start of an arm
+projects above its share.
+Change before calls: deepseek-reasoner is DeepSeek's own API name and is not on OpenRouter, so it is replaced by
+deepseek-v4.1-flash-1017@high (1017's price $0.15/$0.60; same endpoints as the 1017 arm). Arms: v4-flash@high (DS_V4
+endpoints), 1017@high, gemma-4-31b-it@think (kt endpoint, reasoning enabled).
+
+Result (1), detector (`submit/label_detect.py`, `eval/label_detect_check.py`, `runs/label_detect_check.txt`,
+`eval/label_r1_detect.py`, `runs/label_r1_detect.txt`). Rule-based; refuses queries that ask for a list of answers,
+code, or an extra answer outside the set ("... otherwise reply Ambiguous"). Development: tuned against our template and
+8 instruction phrasings written for the check; 10 further phrasings were then written and evaluated once as a holdout.
+- False positives: 1 of 14,919 non-label items (a bbeh short-answer item), 0 on math, chess, code, translation, mcq.
+  Bare label items without an instruction: 1 of 188 detected (wrong set: falls to a wrong answer if jev is confident).
+- Recall with the exact label set, val + held-out label items (188): our template and the 8 development phrasings 100%;
+  holdout phrasings: 5 of 10 at 100%, 3 at 74% (only the yes/no items: lists of 3 or multi-word labels missed, safe:
+  they go to the router), 1 at 0% ("Options: x | y | z", missed, safe), and 1 at 0% with a WRONG set ("Give your
+  answer as yes, or no." -> ["as yes", "no"]). That last one was fixed after the holdout (leading "as/with/from/..."
+  stripped), so it is no longer a clean holdout for that phrasing.
+- R1 with the detector deciding eligibility (val chooses t, lam): our template 81.62 val / 81.19 held-out (= task
+  tag); one random holdout phrasing per item 81.60 / 81.05 (+0.35 held-out over 80.70). Meets the rule.
+Caveat: on RouterArena the gain depends on how many of its queries are fixed-label with an explicit answer set, which
+we have not looked at and do not tune on; the effect is only known after the RouterArena run.
+Decision: the detector goes into the 1.2 candidate (step 1 for lettered options, else for detected label sets).
+
+Result (2), reasoning arms (`runs/reason_smoke20.log`, `runs/reason_smoke.log`, `runs/reason_smoke.txt`; 230 ok per
+arm, 0 failed; spend $0.58 actual of the $1.50 cap):
+
+| arm | 30 hard: acc / $ per 1K | 200 val: acc / $ per 1K | oracle S at lam 50 (4 arms 86.63) |
+|---|---|---|---|
+| gemini-3.8-flash (reference) | 0.833 / 5.83 | 0.869 / 2.33 | |
+| gemma-4-31b-it@think | 0.767 / 2.20 | 0.829 / 0.97 | **87.43 (+0.80)**, picked on 2% |
+| deepseek-v4-flash@high | 0.700 / 2.51 | 0.784 / 0.97 | 86.83 (+0.20) |
+| deepseek-v4.1-flash-1017@high | 0.767 / 4.57 | 0.813 / 1.90 | 86.89 (+0.26) |
+
+Gate: gemma-4-31b-it@think passes (+0.80, val acc 0.829); the two DeepSeek reasoning arms fail. Caveat from inkling
+(+0.57 oracle, -0.9 in the staged check): the staged check is what decides. Next, pending approval: label
+gemma@think on all val + held-out items (1,291, 200 cached; est. ~$0.8 actual) and run the inkling-style staged check
+(ridges fitted on val for the new arm; rule >= +0.3 held-out S, val agreeing), on top of the R1 candidate.
+
+Follow-ups (2026-12-11): the detector now returns labels in the query's own spelling ("Yes", "True"), so step 1's
+answer can be given in that surface form; detection and recall unchanged (`runs/label_detect_check.txt`). Reasoning
+arms pre-flight check (after the fact, from the caches): reasoning tokens > 0 on 230/230 for all three; one provider
+each (gemma KT, v4-flash@high Baidu, 1017@high DeepInfra); answers cut at 32K tokens: gemma 0, v4-flash@high 10,
+1017@high 13. Router truncation: 30 of 1,291 val + held-out items (2.3%) reach d3-mini's 1,536-token cap, so
+head + tail truncation is low priority.
+
+## 2026-12-11: 1.2 staged checks, gemma-4-31b-it@think and ling-3.0-flash as fifth arms (declared before calls; approved, caps $1.20 and $0.20)
+
+Label both on all val + held-out items (1,291; `runs/valheld_ids.txt`; callers/pool.py, settings as in the smoke
+tests). Check as inkling's (`eval/extra_arm.py`, `runs/extra_arm_<arm>.txt`): the new arm's P(correct) and cost come
+from embedding ridges fitted on val (out-of-fold GroupKFold 5 on val, all of val for held-out); the 4 arms unchanged;
+step 1 = the 1.2 candidate (jev~~d1.3 on lettered options and on label items); prices 2026-12-08; t and lam chosen on
+val, held-out reported. Base = the same router without the fifth arm. Rule: keep an arm if held-out S rises by
+>= 0.3 with val agreeing. ling (failed phase 1's standalone accuracy gate; checked here on routed S at the user's
+request) is tested after gemma, both alone and alongside gemma if gemma is kept.
+
+## 2026-12-11: step-1 confidence as router features (declared before running; local only, no spend)
+
+From the review: lettered / label items that step 1 does not answer already have jev's and d1.3-ultra's option
+probabilities, paid for. Add them to the embedding ridge's input (top probability of each, of the average, margin of
+the average, entropy, jev/d1.3 agreement, an indicator; zeros for other items), fitted on train as before; P(correct) =
+mean of this ridge and d3-mini. On top of the 1.2 candidate (R1, 4 arms, 2026-12-08 prices), t and lam chosen on val,
+held-out reported. Rule: >= +0.3 held-out S with val agreeing. `eval/step1_features.py`, `runs/step1_features.txt`.
+Result (`runs/step1_features.txt`): fails. Val 81.64 vs 81.62 (+0.02, lam moves 50 -> 79), held-out 80.95 vs 81.19
+(-0.24). The ridge does not get more out of the decision models' confidence than step 1's threshold already uses.
+
+Result (`runs/extra_arm.txt`; labelled 1,291/1,291 each, 0 failed; spend gemma@think ~$0.98 new, ling $0.085):
+
+| router (step 1 = R1) | val S | held-out acc | $/1K | held-out S | new arm routed |
+|---|---|---|---|---|---|
+| **1.2 candidate, 4 arms** | **81.62** | 0.8648 | 0.904 | **81.19** | |
+| + gemma@think | 81.34 | 0.8715 | 1.319 | 80.82 | 51% |
+| + ling-3.0-flash | 81.02 | 0.8456 | 0.654 | 80.29 | 41% |
+| + both | 81.02 | 0.8676 | 1.221 | 80.71 | 44% / 13% |
+| ridge only, 4 arms | 81.05 | 0.8499 | 0.673 | 80.59 | |
+| ridge only, + gemma@think | 80.56 | 0.8823 | 1.298 | 81.71 | 45% |
+| ridge only, + ling | 80.77 | 0.8415 | 0.767 | 79.65 | 35% |
+
+Both fail the rule. Val prefers the 4 arms in every comparison. Like inkling, each new arm is routed far more often than
+the oracle's 2% (gemma@think 51%, ling 41%): a val-fitted ridge cannot tell where a model that is a bit better on
+average is actually the better choice, so it takes over gemma's / gemini's share and cost rises (gemma@think) or
+accuracy falls (ling). The ridge-only held-out gain for gemma@think (+1.12) is not supported by val (-0.49) and is not
+used. Caveat: a fully trained fifth arm (train items labelled, d3-mini retrained) is not tested here; it would cost
+~$3.5 to label the train items for gemma@think. Decision: no fifth arm in 1.2.
+
+## 2026-12-11: 1.3 phase B1, mid-tier models smoke (declared before calls; approved, cap $1.50 with B2)
+
+Plan in docs/PLAN.md. google/gemini-3.1-flash-lite (google-ai-studio/flex, reasoning off; RouterArena $0.25/$1.50),
+openai/gpt-5-mini (azure, the only endpoint, effort minimal; $0.25/$2.00), deepseek/deepseek-v4-pro (baidu,
+streamlake or deepinfra fp8, reasoning off; $1.30/$2.60) on the 230 phase-1 items; 20-item start first. Gate as
+phase 1 (oracle gain >= 0.5 at lam 50, val acc >= 0.75). qwen/qwen3-coder-next is a code-only arm, so it moves to
+phase D, where all arms are labelled on the 594 LiveCodeBench items (running the 4 base arms on 95 code items here
+would spend B's budget on labels D repeats).
+
+## 2026-12-11: 1.3 phase B2, pplx-decider-v1.3 question features (declared before calls; in B's $1.50 cap)
+
+One Decisions API call per item (`callers/decider_features.py`): four choice questions about the query (task kind,
+difficulty, recall vs short vs long reasoning, "would a small fast model get it right"), written for this project.
+Labelled on all 5,587 router items (train, val, held-out), 20-item start first. Priced at RouterArena's $0.02/M input.
+Test (`eval/decider_router.py`): (a) the probabilities (17 values) added to the embedding ridge's input, P = mean with
+d3-mini, as the step-1 feature test; (b) d3-mini replaced: P = ridge on embedding + features alone, router cost =
+embedding + pplx call instead of embedding + d3-mini. On the 1.2 candidate (R1, 4 arms, 12-08 prices); t and lam on
+val, held-out reported. Rule: >= +0.3 held-out S with val agreeing.
+
+Result B1 (`runs/b1_smoke.txt`, logs `runs/b1_*.log`; 230 ok per arm, 0 failed; $0.33 actual):
+
+| arm | 30 hard: acc / $ per 1K | 200 val: acc / $ per 1K | oracle S at lam 50 (4 arms 86.63) |
+|---|---|---|---|
+| gemini-3.1-flash-lite | 0.600 / 1.11 | 0.759 / 0.53 | 87.55 (+0.92), picked 4% |
+| gpt-5-mini (minimal) | 0.500 / 1.24 | 0.683 / 0.49 | 87.07 (+0.44), picked 2% |
+| deepseek-v4-pro | 0.633 / 2.18 | 0.753 / 1.08 | 87.60 (+0.97), picked 2% |
+| all three | | | 89.05 (+2.42) |
+
+Gate: gemini-3.1-flash-lite and deepseek-v4-pro pass (narrowly on val accuracy: 0.759, 0.753); gpt-5-mini fails.
+Per the plan, the two go to phase D (train labels and a retrained router); no val-ridge staged check.
+
+Result B2 (`eval/decider_router.py`, `runs/decider_router.txt`; 5,587/5,587 labelled, 0 failed; $0 actual on the
+:free endpoint (the only one OpenRouter lists); RouterArena-priced $0.0116/1K vs $0.158/1K for emb + d3-mini on routed
+items). The answers are informative: task kind matches our task on 97-100% of chess, label, math, mcq and translation
+items; pplx "hard" items (21.5%) have v4-flash 0.424 vs gemini 0.788, "easy" (35.6%) 0.923 vs 0.947.
+
+| router (step 1 = R1) | val S | held-out acc | $/1K | held-out S |
+|---|---|---|---|---|
+| 1.2 candidate (emb + d3-mini) | 81.62 | 0.8648 | 0.904 | 81.19 |
+| (a) + pplx features, with d3-mini | 81.50 | 0.8593 | 0.849 | 80.88 |
+| (b) no d3-mini: emb + pplx ridge (scale 3) | 81.67 | 0.8554 | 0.623 | 81.19 |
+| (c) no d3-mini: emb ridge alone | 81.41 | 0.8499 | 0.591 | 80.84 |
+
+The rule is not met (b: +0.05 val, +0.00 held-out), so 1.2 keeps d3-mini. Note for phase C/D: (b) matches d3-mini at
+31% lower cost with no GPU model, and pplx features recover all of d3-mini's gain over the embedding ridge (+0.35
+held-out); a learned router on embedding + pplx features is the d3-mini replacement to beat.
+
+## 2026-12-11: Prakani Router 1.2 on RouterArena, phase A (declared before running; approved, cap $0.50)
+
+1.2 = 1.1 + step 1 on detected fixed-label queries (`submit/label_detect.py`, shipped as
+router_inference/router/prakani_label_detect.py; answer "\boxed{<label as the query writes it>}") + cost weight 50.1
+with cost ridges re-fitted at the 2026-12-08 prices (`submit/route_arena.py --prices`). Everything else as 1.1.
+Run in a separate RouterArena worktree at upstream 59dc9c7 (2026-12-08 price table), full + robustness, with the
+local evaluator; the 1.1 checkout is not touched. New spend: decision calls on newly detected label queries and
+answers for queries whose arm changed. A checkpoint: nothing is tuned on its result. Reported: accuracy, cost, score,
+robustness, how many queries the label detector fired on and jev's share.
+
+## 2026-12-11: 1.3 phase C, fine-tuned embeddinggemma-2 router (declared before running; local GPU, no spend)
+
+`train/train_vela.py --st --base /models/embeddinggemma-2`: the embedding model 1.1 already calls (its pooled,
+normalised "Classification" embedding) fine-tuned with two linear heads (P(correct) per arm, BCE on graded scores;
+log cost per arm), same data and splits, best val loss kept. Variants: full fine-tune; lower half frozen + augmentation
+(what fixed vela's overfitting). Evaluated in `eval/embft_router.py` on the 1.2 candidate (R1, 12-08 prices; costs
+from the re-priced embedding ridges): P = fine-tuned model alone (router cost = one embedding pass, d3-mini dropped),
+fine-tuned + pplx features, and mean with d3-mini. t and lam on val, held-out reported. Rule: >= +0.3 held-out S
+with val agreeing.
+
+## 2026-12-11: 1.3 phase D, labels for the B1 arms and the code set (declared before calls; approved, cap ~$6)
+
+(1) gemini-3.1-flash-lite and deepseek-v4-pro on all 5,587 router items (train, val, held-out; 230 cached), same
+settings as B1; caps $1.80 and $3.00 (estimates from B1's per-item spend: ~$1.5 and ~$2.8). (2) LiveCodeBench, 594
+items: the 4 base arms (+ qwen3-coder-next and any kept B1 arm), 20-item start first to price it; run only within
+what is left of the cap, otherwise stopped and reported. (3) d3-mini retrained with the new arms (and code if
+labelled), then the same selection (val) and held-out report; one RouterArena run as 1.3 only if it beats 1.2 on
+held-out by >= 0.3 with val agreeing.
+Code start (20 LiveCodeBench items from runs/code_compare_ids.txt, graded in the sandbox; $0.08): pass / RouterArena
+$ per 1K: v4-flash 16/20 / 0.14, gemma 17/20 / 0.63, v4.1 17/20 / 0.88, gemini-3.8 19/20 / 4.47, qwen3-coder-next
+14/20 / 1.85. qwen3-coder-next is dropped (worse and dearer than v4-flash on code). Full code set: ~$1.9 for the 4
+base arms (actual); labelled after the B1 arms are decided, for the final arms only.
+
+Result D(1) (labels: 5,357 new per arm, 0 failed; flash-lite $1.49, v4-pro $2.84; `build/router_data_6arms.py` ->
+data/router_s1h2_6arms.jsonl; `eval/six_arm_check.py`, `runs/six_arm_check.txt`). Held-out means: flash-lite
+0.768 / $0.56 per 1K, v4-pro 0.745 / $1.08 (v4-flash 0.748 / 0.11, gemma 0.788 / 0.26, v4.1 0.799 / 0.70,
+gemini-3.8 0.880 / 3.01): on the full sets neither is better than gemma, the smoke's 0.759 / 0.753 on 200 items held.
+With ridges fitted on train the new arms are no longer over-routed (2-5%), but they add nothing:
+
+| router | 4 arms: val / held-out S | 6 arms: val / held-out S |
+|---|---|---|
+| emb ridge | 81.41 / 80.84 | 81.86 / 80.82 |
+| emb + pplx ridge | 81.53 / 81.35 | 81.50 / 81.35 |
+| emb + pplx ridge, d3-mini mix | 81.09 / 81.21 | 80.75 / 80.60 |
+
+(each arm alone: within +-0.1 of 4 arms). Decision: neither arm is added; d3-mini is not retrained for them (the oracle
+gains came from a few items no router can find). Spend so far in D: $4.42 of ~$6.
+
+Result A (RouterArena worktree `FrameByFrame/leaderboards/RouterArena-1.2`, branch prakani-router-1.2 at 59dc9c7;
+logs `runs/ra12_*`). Routing: full gemini 87.2% / gemma 7.3% / v4.1 4.5% / v4-flash 1.0% of all queries before step 1.
+Label detector fired on 141 of 8,400 full queries (1.7%; 282 decision calls, $0.003), 0 of the robustness queries.
+Answers: jev 4,885 (1.1: 4,758), gemini 2,906 (3,118), gemma 453, v4.1 121, v4-flash 35; 23 new arm answers ($0.008).
+Two fixes during the run, both from defects visible on our own data or in our own pipeline, not from RouterArena
+labels: (1) the detector produced a one-letter label ("\boxed{s}" on one query; our own bbeh false positive had the
+same "s"), so labels must have >= 2 characters (our items: false positives 1 -> 0 of 14,919, recall unchanged);
+(2) `submit/jev_rows.py` treated earlier failed placeholder rows as answered, leaving 13 label answers abnormal; it now
+skips only successful rows.
+
+| RouterArena full, local evaluator, 2026-12-08 prices | acc | $/1K | score | robustness |
+|---|---|---|---|---|
+| 1.1 (maintainers' draft ranking, PR #305) | | | 77.68 | 0.812 |
+| **1.2** | 0.8140 | 0.617 | **77.80** | 0.793 |
+
++0.12 against +0.5 to +0.7 on our held-out: the label detector covers 1.7% of RouterArena's queries against 15% of
+ours. Robustness falls 0.81 -> 0.79 (not part of the score). Still below Liner v2 77.92 and DT-Router 78.30 as listed.
+Phase C run note (2026-12-12): the first full fine-tune (batch 16, 3 epochs; best val score-loss 0.4244 at step 750,
+d3-mini 0.411) trained but its checkpoint write failed on a full disk, so it was not evaluated. The trainer now writes
+best.pt atomically whenever val improves and a resumable last.pt every 100 steps (--resume). Re-run on GPU 0 (96 GB)
+with three variants in parallel, batch 32, 3 epochs: full fine-tune; augmentation + lower 12 of 24 layers frozen;
+augmentation, full fine-tune. Same evaluation and rule as declared.
+
+## 2026-12-12: frontier smoke, claude-sonnet-5.5 and gpt-6.1-sol (declared before calls; approved, cap $3.50)
+
+Question: can a frontier model lift accuracy on hard queries far enough to matter (toward 90% overall)? Both priced
+$2/$10 in the 2026-12-08 table. claude-sonnet-5.5 (anthropic endpoint, reasoning off), gpt-6.1-sol (openai endpoint,
+effort minimal; off if allowed is not tried, OpenAI flagships usually require reasoning) on the 230 phase-1 items,
+20-item start first. Gate: hard items clearly above gemini-3.8's 25/30 (27+), and oracle gain >= 0.5 at lam 50 on
+val. Passing leads only to a proposal (full labels ~$25-30 per model), not to labelling.
+Run note: sonnet-5.5 rejects reasoning off (mandatory) -> effort minimal, as gpt-6.1-sol.
+
+Result (2026-12-12), frontier smoke: FAILED the declared gate; neither model is labelled. Spend $1.79 (sonnet $1.13,
+gpt-6.1-sol $0.66), within the $3.50 cap.
+  hard 30: gemini-3.8 0.833, sonnet-5.5 0.867 (26/30, gate 27+), gpt-6.1-sol 0.800.
+  val 200: gemini-3.8 0.869 $2.33/1K, sonnet 0.829 $4.63/1K, gpt-6.1-sol 0.858 $2.51/1K.
+  oracle at lam 50 on val: 4 arms 86.63; + sonnet +0.88 (picked 2%), + sol +0.42, + both +1.19.
+  Neither dominates gemini: on val sonnet fixes 7 of gemini's 27 misses but misses 15 that gemini gets; of the 17
+  val items no current arm answers, the two frontier models fix only 3. Their value is in a few items a router would
+  have to single out, which the hydrogen and arm-scoring history says we can't do reliably.
+
+Result (2026-12-12), Phase C embedding fine-tunes: none taken. Best val per variant (rule: beat 81.62 on val):
+  full ft 81.39 (+pplx ridge); aug + freeze 12 81.57 (+emb ridge, held-out 81.28); aug full ft 81.55 (+pplx ridge).
+  Val score-loss 0.436 / 0.446 / 0.438 against d3-mini's 0.411.
+
+## 2026-12-12: toward 79, long-answer cost and dropping d3-mini (declared before running; $0, no API calls)
+
+Finding behind it: gemini-3.8-flash is 79% of 1.2's RouterArena cost, 93% of that is output tokens, and its answers
+are long-tailed (on our 5,607 items: 9% of answers over 2,048 tokens carry 48% of its cost, at accuracy 0.722 vs
+0.871). The router's cost estimate is exp(ridge on log cost), which estimates a typical (geometric-mean) cost, not
+the expected cost, so it under-prices queries likely to run long.
+Variants of the cost estimate, all fitted on train:
+  (1) current: exp(ridge on log cost) on the embedding;
+  (2) + pplx-decider question features in the cost ridge;
+  (3) mean-corrected: exp(mu(x) + sigma2(x)/2), sigma2 from a ridge on squared out-of-fold log residuals;
+  (4) constant per-arm smearing factor mean(exp(residual));
+  (5) (3) with the pplx features.
+Each crossed with P(correct) = emb ridge + d3-mini (1.2) and emb + pplx ridge, no d3-mini (router cost = embedding +
+pplx call). t and lam chosen on val; adopted only if val S beats the 1.2 candidate's 81.62; held-out reported.
+Also reported: gemini share and cost on held-out.
+
+Result (2026-12-12), long-answer cost: FAILED; nothing adopted. Spend $0. (runs/cost_tail.txt)
+  The cost estimates did improve: gemini's held-out mean cost_hat $2.14 -> $2.69 (actual $3.01) with the mean
+  correction, and correlation with actual cost 0.859 -> 0.913 with the pplx features. Routing did not: best val S
+  81.67 (B2 with the current estimate) against 81.62; every variant within 0.1 on val, held-out 81.03-81.48.
+  Why: the long answers are hard items (math 57%; omni_math, aime, bbeh, supergpqa_hard), and there gemini is the
+  only good arm. On 113 val + held-out items where gemini writes > 2,048 tokens: gemini 0.743, gemma 0.460,
+  v4.1-flash 0.425, v4-flash 0.336; even a per-item best of the cheaper arms reaches 0.628. Moving them off gemini
+  costs as much accuracy as it saves cost.
+  B2 (no d3-mini) is again level with 1.2: val +0.05, held-out 81.19 both (acc -0.9 pt, cost -31%). Not a step
+  toward 79 either way.
+
+## 2026-12-12: toward #1 (> 78.30), d3-mini only on close calls; ridges refitted on train + val ($0, declared)
+
+(A) d3-mini is 12% of 1.2's RouterArena cost but is needed only when the cheap score is unsure. Route first with a
+cheap P (emb ridge; or emb + pplx ridge); if the margin between the best and second-best arm's P - lam*cost is below
+m, call d3-mini and route with P = mean(emb ridge, d3-mini) as in 1.2; router cost counts d3-mini (and pplx) only
+where called. m, t, lam chosen on val; adopted only if val S beats 81.62.
+(B) After the choice, refit the ridges on train + val (4,855 items instead of 4,296) and report held-out at the
+chosen m, t, lam against the train-fitted version. Standard final refit; no choice made on held-out.
+
+Result (2026-12-12), d3-mini on close calls: (A) PASSED the val rule; refit (B) not taken. Spend $0. (runs/d3_gate.txt)
+  (A) cheap = emb ridge, d3-mini when the top-two margin < 0.03 (t 0.60, lam 70.8): val S 81.78 vs 81.62;
+      held-out acc 0.8607 $0.636/1K S 81.59 vs 0.8648 $0.904/1K S 81.19. d3-mini is called on 39% of step-2 items.
+  (A) with cheap = emb + pplx ridge: val 81.84, held-out 81.54 (d3-mini on 29%). Higher val by 0.06 but needs a second
+      router model and call; within noise of the emb-only version. (The script's "B2" line repeats this row: it searched
+      margins too; B2 proper is val 81.67 / held-out 81.19, logged earlier.)
+  (B) refit on train + val at the chosen settings: held-out lower in every case (1.2 81.02, A 81.18), so the
+      settings depend on train-fitted ridges; not taken.
+  Projection to RouterArena from 1.2's run (acc 0.814, $0.617/1K) with held-out's changes (acc -0.4 pt, cost -30%):
+  about 0.810 at $0.43-0.47/1K, S about 77.9-78.0. Short of 78.30 on its own.
+
+## 2026-12-12: non-linear step-2 scorer; code items in step 2 (declared before running; user asked for both)
+
+Two checks behind it: the router's training data has no code items (0 of 5,587; 594 LiveCodeBench items are built
+and graded in the sandbox but were never labelled on the 4 arms), and on RouterArena 1.2 sent 83% of step-2 queries
+to gemini against 37% on our held-out.
+(1) $0. Per-arm gradient-boosted trees (HistGradientBoosting) for P(correct) and log cost, on: out-of-fold emb-ridge
+predictions (score and log cost per arm; 5-fold on train, train-fitted for val/held-out), the 18 pplx-decider
+probabilities, and log prompt length. Used (a) alone (router cost emb + pplx), (b) averaged with the emb ridge,
+(c) as the cheap scorer in the close-call d3-mini rule. t, lam (and margin) chosen on val; adopted only if val S beats
+the close-call router's 81.78.
+(2) Cap $2.50. The 594 LiveCodeBench items (499 train, 95 held-out) on the 4 base arms (grading in the sandbox) and
+pplx features (free). Pilot: 20 items $0.08 with qwen3-coder-next; per-1K RouterArena cost v4-flash 0.14, gemma 0.63,
+v4.1 0.88, gemini 4.47, so ~$2 actual. Then embeddings and d3-mini predictions locally, and the router is rebuilt
+with code in train and held-out (val has no code items, so held-out is reported with and without code).
+
+Result (2026-12-12), non-linear step-2 scorer (1): NOT adopted under the rule (val below 81.78). $0. (runs/gbdt_router.txt)
+  The trees predict better: held-out score MSE 0.1135 vs emb ridge 0.1239 and 1.2's P 0.1170; gemini log-cost corr
+  0.917 vs 0.859. Routing on val does not follow: best val 81.45 ((b) mean(gbdt, emb ridge) + d3-mini on close calls)
+  against the close-call router's 81.78. Held-out is higher for several (b 81.67 without d3-mini, 81.74 with; a' 81.63)
+  against 81.59, so val and held-out disagree by ~0.5; val (559 items, no code) is the noisier of the two. Recorded as
+  a lead to recheck once code items are in (more train data; held-out has code, val does not).
+Run note: spend reached ~$2.60 (> $2.50 cap) with gemini at 520/594 (code answers average ~2,000 output tokens; in-flight requests overshot its $1.50 stop). Stopped; remaining 74 gemini items (~$0.29) need approval. pplx features rerun on the :free id.
+Approved (2026-12-12): finish the 74 gemini code items, ~$0.29 (total ~$2.90).
+Run note: the 74 cost $0.59 actual (longest answers; in-flight overshoot of the $0.40 stop). Experiment total ~$3.20. All 594 x 4 labelled.
+
+Result (2026-12-12), code items in step 2 (2): code labels on all 594 x 4 arms ($3.20 actual, over the $2.50 cap as
+logged); d3-mini retrained with code (runs/router-s1h2c-mini, best val loss 0.399 at step 600, val now includes 53
+code items). Data data/router_s1h2c_4arms.jsonl: 6,181 rows (train 4,741, val 612, held-out 827; code 446/53/95).
+"Before" = ridges without code rows + 1.2's d3-mini (its predictions added for the code items), same val/held-out.
+(runs/code_before.txt, runs/code_after.txt; train-fitted rows)
+  1.2 settings (t 0.60, lam 50.1, d3-mini always): held-out 79.68 -> 80.37 (+0.69). On held-out code items cost
+      $6.52 -> $1.22/1K, acc 0.842 -> 0.800 (code S 73.30 -> 75.33); non-code 81.18 -> 81.06.
+  Close-call (emb cheap): best val 79.99 -> 80.41; held-out 79.90 -> 80.12.
+  Best on val overall: before (A) emb + pplx 80.20 (held-out 81.12); after (A) emb 80.41 (held-out 80.12). Val and
+  held-out disagree by ~1 point between these two, larger than every difference being chosen.
+  Trees (gbdt alone, after): val 79.23, held-out 81.19 (code S 78.33): again the best held-out, the worst val.
+RouterArena check of the size of the code effect (our 1.2 predictions, diagnostic only, no choice made from it):
+  385 LiveCodeBench queries (4.6%) carry 16% of 1.2's cost ($0.097/1K); 236 went to gemini, 146 gemma; acc 0.917.
+  Cutting code cost by ~80% at -4 pt code accuracy would be about -$0.075/1K and -0.2 pt overall: about +0.05-0.1 S.
+Conclusion: selection on val cannot separate the candidates; the next step is a lower-noise selection (cross-validated
+over train + val), not another candidate.
+
+## 2026-12-12: selection by cross-validation over train + val (declared before running; $0, user approved)
+
+Why: val (612 items) and held-out disagree by up to ~1 S point between candidates, more than the differences being
+chosen. Method: the 5,353 train + val rows of data/router_s1h2c_4arms.jsonl (code included), 5-fold GroupKFold by
+passage group. In each fold every candidate is fitted on 4 folds and predicts the 5th, giving out-of-fold P(correct)
+and cost for every row; t and lam are chosen per candidate on the pooled out-of-fold S; a paired bootstrap over rows
+(2,000 draws, groups resampled) gives each candidate's S difference against the emb-ridge router with its interval.
+Candidates (d3-mini cannot be refitted per fold, so all are d3-mini-free): emb ridge; emb + pplx ridge; trees alone;
+trees P with ridge cost; mean(trees, emb ridge) with ridge cost. Trees use inner out-of-fold ridge predictions as in
+eval/gbdt_router.py. Router cost: embedding (+ pplx call for those using it), step 1 as in 1.2. Held-out is then
+reported for each at its CV-chosen t, lam, fitted on all of train + val. A candidate is preferred only if its
+bootstrap interval against the emb ridge excludes 0; the d3-mini routers are compared on held-out only.
+
+Result (2026-12-12), CV selection (runs/cv_select.txt): no candidate separates from the emb-ridge router.
+  CV S (pooled out-of-fold, train + val incl. code), diff vs emb ridge [95% group-bootstrap interval], held-out:
+    emb ridge 77.88 (t 0.60, lam 79.4) | held-out 79.87
+    emb + pplx ridge 77.95 (t 0.65, lam 70.8) +0.07 [-0.27, +0.39] | held-out 80.60
+    trees 77.45 -0.43 [-0.89, +0.01] | held-out 80.19
+    trees P, ridge cost 77.37 -0.51 [-1.14, +0.06] | held-out 79.12
+    mean(trees, emb ridge) 77.95 +0.06 [-0.29, +0.39] | held-out 80.54
+  The trees' held-out lead was noise (CV ranks them last). Even with 5,353 rows the interval half-width is ~0.35 S,
+  about the size of the gap to #1 (0.50); every step-2 change tried since 1.1 is inside it.
+
+## 2026-12-12: 1.3 candidate RouterArena checkpoint (declared; user approved, cap $2)
+
+Single candidate fixed before the run by a rule stated in advance (tied best in CV, cheapest router): step 1 as 1.2
+(jev~~d1.3, lettered + detected label items); step 2 P(correct) and cost from ridges on [embedding, 3 x pplx-decider
+probabilities], fitted on train + val of data/router_s1h2c_4arms.jsonl (code included), no d3-mini; t 0.65, lam 70.8
+(CV-chosen). Router cost: embedding + pplx call (priced at RouterArena's $0.02/M input). Decision rule set now: if
+full S > 78.30 it is the 1.3 submission; otherwise 1.2 stays and nothing else is tried on RouterArena for this table.
+Run note (1.3 checkpoint): fill_answers for newly routed queries, --max-usd 1.6 (in-flight overshoot seen earlier; leaves room under the $2 cap).
+Run note: llm_inference/run.py answered 795 queries itself (our data/ra_cache rows had not been copied into cached_results; ~$0.21 list, mostly v4-flash). Replaced cached_results for the 4 arms + jev with data/ra_cache (RouterArena-made rows backed up in runs/ra_v13_cached_backup); inference re-run with no API key.
+
+Result (2026-12-12), 1.3 candidate on RouterArena full: accuracy 0.7969, $0.3525/1K, **S 77.25**, 0 abnormal.
+1.2 was 0.8140 at $0.617/1K, S 77.80. Cost fell 43% (step 2 to gemini 1,746 vs 2,906) but accuracy fell 1.7 pt,
+more than the cost gain is worth. By the rule declared before the run, 1.3 is not submitted, 1.2 stays, and nothing
+more is tried on RouterArena for this price table. Spend ~$0.40 ($0.16 our answers + ~$0.21 RouterArena's own
+inference before the cache fix). Files: runs/ra_v13/; the worktree is restored to 1.2's predictions, class and
+decisions (runs/ra_v12_backup). On our held-out the same router was +0.4 over 1.2 (80.60 vs ~80.2), so local gains of
+this size do not carry over; RouterArena's step-2 mix punishes cheaper arms more than ours does.
+
+Result (logged 2026-12-12; run 2026-12-11), 1.2 phase A on RouterArena (2026-12-08 table, local evaluator, re-scored
+offline 2026-12-12 with identical output): full accuracy 0.8140, $0.6170/1K (answers $4.364092, router calls
+$0.818379), **S 77.80**, 0 abnormal; robustness 0.7929 (1.1: 77.69 / 81.39 / $0.6493 / 0.8119). Label detector fired
+on 141 of 8,400 queries. Decision (2026-12-12, user): submit 1.2 as an update to the Prakani entry.
