@@ -3,8 +3,9 @@
 **Prakani Router 1.2** is an open LLM router from [Prakani Harness](https://github.com/Prakani). For each query it
 picks which model of a fixed pool answers, trading accuracy against cost.
 
-Weights: [Prakani-Harness/prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0) (the d3-mini
-adapter, unchanged since 1.0; 1.2's cost ridges are re-fitted by `submit/route_arena.py` from our training data).
+Weights: [Prakani-Harness/prakani-router-1.2](https://huggingface.co/Prakani-Harness/prakani-router-1.2) (the d3-mini
+adapter, unchanged since 1.0, with 1.2's ridges and settings; 1.0 stays at
+[prakani-router-1.0](https://huggingface.co/Prakani-Harness/prakani-router-1.0)).
 1.2 is optimized for RouterArena's 2026-12-08 price table: the cost estimates and the cost weight were re-fitted at
 the new prices, and step 1 also takes fixed-label questions. Submission:
 [RouterArena #309](https://github.com/RouteWorks/RouterArena/pull/309).
