@@ -14,8 +14,12 @@ Leaderboard: [RouterArena](https://github.com/RouteWorks/RouterArena).
 ## Result
 
 On the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (re-priced at 2026-12-08), Prakani Router
-is **#3**, open source. 1.2 is submitted in [#309](https://github.com/RouteWorks/RouterArena/pull/309) and replaces
+is **#1 among open-source routers and #3 overall**. 1.2 is submitted in [#309](https://github.com/RouteWorks/RouterArena/pull/309) and replaces
 1.1's row when merged.
+
+| Open-source routers | All routers |
+|---|---|
+| ![RouterArena leaderboard, open-source routers: Prakani Router #1](assets/routerarena-open.png) | ![RouterArena leaderboard, all routers: Prakani Router #3](assets/routerarena-overall.png) |
 
 RouterArena `full` (8,400 queries), every routing call counted in `router_usage`:
 
