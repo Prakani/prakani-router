@@ -1302,3 +1302,30 @@ Result (logged 2026-12-12; run 2026-12-11), 1.2 phase A on RouterArena (2026-12-
 offline 2026-12-12 with identical output): full accuracy 0.8140, $0.6170/1K (answers $4.364092, router calls
 $0.818379), **S 77.80**, 0 abnormal; robustness 0.7929 (1.1: 77.69 / 81.39 / $0.6493 / 0.8119). Label detector fired
 on 141 of 8,400 queries. Decision (2026-12-12, user): submit 1.2 as an update to the Prakani entry.
+
+## 2026-12-14: arms used by the top two routers, re-screen (declared before calls; user approved, cap $5)
+
+After the re-priced leaderboard (#305), the user asked which models the top two routers use (DT-Router,
+Liner Router v2; read from their public configs). Their configs only suggested candidates; every decision is made
+on our own items, as before. Only models listed in RouterArena's current price table are considered:
+gemini-3-flash-preview is excluded (price dated 2026-09-27, not refreshed by the 12-08 sync; retired for us since
+2026-11-23). Already screened, negative, not re-run: ling-3.0-flash (staged check 2026-12-11: val 81.02 / held-out
+80.29 vs 81.62 / 81.19), deepseek-v4-flash@high (smoke 2026-12-11: oracle +0.20 < 0.5), gemini-3.8-flash@low
+(2026-12-03: identical to minimal on 30 hard items). Not yet checked in the current router: z-ai/glm-5.3-flash
+(always reasons; relace/fp4; labelled 2026-11-23 on 1,021 of the 1,291 val + held-out items). Run: glm on the 270
+missing hard items (`runs/glm_hard_ids.txt`, items_all.jsonl), est. ~$0.5-1 actual, cap $2; then the staged check
+as for gemma@think and ling (`eval/extra_arm.py z-ai/glm-5.3-flash`, 2026-12-08 prices, step 1 = R1, t and lam on
+val). Rule: keep glm if held-out S rises by >= 0.3 with val agreeing; otherwise stop, and the pool stays.
+
+Result (`runs/extra_arm_glm.txt`; glm on 270 hard items, 270 ok, spend $0.32 actual):
+
+| router (step 1 = R1) | val S | held-out acc | $/1K | held-out S | glm routed |
+|---|---|---|---|---|---|
+| **1.2, 4 arms** | **81.62** | 0.8648 | 0.904 | **81.19** | |
+| + glm-5.3-flash | 80.17 | 0.8727 | 2.069 | 79.69 | 40% |
+| ridge only, 4 arms | 81.05 | 0.8499 | 0.673 | 80.59 | |
+| ridge only, + glm | 80.99 | 0.8495 | 0.906 | 79.95 | 36% |
+
+glm adds 0.8 pt accuracy at 2.3x the cost (it always reasons; hard items $7.05/1K); val and held-out both fall.
+Rule not met: glm is not added. With ling, v4-flash@high and gemini@low already negative, none of the listed arms the
+top two routers use improves our pool on our items; the pool stays.

@@ -15,7 +15,11 @@ An open LLM router: for each query it picks which model of a fixed pool answers,
 
 | Benchmark | Accuracy | Cost per 1K queries | Score | Robustness |
 |---|---|---|---|---|
-| [RouterArena](https://github.com/RouteWorks/RouterArena) `full` (8,400 queries), 2026-12-08 prices | 81.40% | $0.617 (router calls included) | 77.80 | 79.29 |
+| [RouterArena](https://github.com/RouteWorks/RouterArena) `full` (8,400 queries), 2026-12-08 prices | 81.36% | $0.617 (router calls included) | 77.76 | 79.29 |
+
+RouterArena's own evaluation of the 1.2 submission ([#309](https://github.com/RouteWorks/RouterArena/pull/309)).
+Prakani Router is #3 on the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (1.1: 77.68 at the
+2026-12-08 prices); 1.2 replaces that row when #309 is merged.
 
 ## How it routes
 
