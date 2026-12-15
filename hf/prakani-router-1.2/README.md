@@ -18,12 +18,9 @@ An open LLM router: for each query it picks which model of a fixed pool answers,
 | [RouterArena](https://github.com/RouteWorks/RouterArena) `full` (8,400 queries), 2026-12-08 prices | 81.36% | $0.617 (router calls included) | 77.76 | 79.29 |
 
 RouterArena's own evaluation of the 1.2 submission ([#309](https://github.com/RouteWorks/RouterArena/pull/309)).
-Prakani Router is **#1 among open-source routers and #3 overall** on the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (1.1: 77.68 at the
-2026-12-08 prices); 1.2 replaces that row when #309 is merged.
+Prakani Router is **#1 among open-source routers and #3 overall** on the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (version 1.1: Arena score 78.1, accuracy 81.9%, $0.65 per 1K queries, as of 2026-12-15); 1.2 replaces that row when #309 is merged.
 
-| Open-source routers | All routers |
-|---|---|
-| ![RouterArena leaderboard, open-source routers: Prakani Router #1](https://huggingface.co/Prakani-Harness/prakani-router-1.2/resolve/main/assets/routerarena-open.png) | ![RouterArena leaderboard, all routers: Prakani Router #3](https://huggingface.co/Prakani-Harness/prakani-router-1.2/resolve/main/assets/routerarena-overall.png) |
+[![RouterArena leaderboard, 2026-12-15: Prakani Router 1.1 is #3 with Arena score 78.1](https://huggingface.co/Prakani-Harness/prakani-router-1.2/resolve/main/assets/routerarena-leaderboard.png)](https://routeworks.github.io/leaderboard)
 
 ## How it routes
 

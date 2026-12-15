@@ -13,20 +13,18 @@ Leaderboard: [RouterArena](https://github.com/RouteWorks/RouterArena).
 
 ## Result
 
-On the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (re-priced at 2026-12-08), Prakani Router
+On the [RouterArena leaderboard](https://routeworks.github.io/leaderboard) (as of 2026-12-15), Prakani Router 1.1
 is **#1 among open-source routers and #3 overall**. 1.2 is submitted in [#309](https://github.com/RouteWorks/RouterArena/pull/309) and replaces
 1.1's row when merged.
 
-| Open-source routers | All routers |
-|---|---|
-| ![RouterArena leaderboard, open-source routers: Prakani Router #1](assets/routerarena-open.png) | ![RouterArena leaderboard, all routers: Prakani Router #3](assets/routerarena-overall.png) |
+[![RouterArena leaderboard, 2026-12-15: Prakani Router 1.1 is #3 with Arena score 78.1](assets/routerarena-leaderboard.png)](https://routeworks.github.io/leaderboard)
 
 RouterArena `full` (8,400 queries), every routing call counted in `router_usage`:
 
 | version | accuracy | cost per 1K queries | RouterArena score | robustness |
 |---|---|---|---|---|
 | **1.2** (RouterArena evaluation on #309, 2026-12-08 prices) | 81.36% | $0.617 (answers $0.520, router calls $0.097) | **77.76** | 79.29 |
-| 1.1 (leaderboard, re-priced at 2026-12-08) | 81.38% | $0.650 | 77.68 | 81.19 |
+| 1.1 (leaderboard, as of 2026-12-15) | 81.9% | $0.65 | 78.1 | 81.2 |
 | 1.1 (local evaluator, 2026-11-16 prices) | 81.39% | $0.649 (answers $0.551, router calls $0.099) | 77.69 | 81.19 |
 | 1.0 (official evaluation) | 81.27% | $0.737 (answers $0.631, router calls $0.106) | 77.36 | 76.19 |
 
